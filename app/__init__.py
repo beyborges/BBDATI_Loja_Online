@@ -1,0 +1,1 @@
+"""ModaFiscal ERP package."""

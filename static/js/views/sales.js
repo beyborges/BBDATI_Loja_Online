@@ -1,0 +1,155 @@
+import { apiFetch, brl, escapeHtml, formatChave, showToast } from "../api.js";
+import { downloadSalePdf, openFiscalDocumentModal, openWhatsAppSendModal } from "./receipt_modal.js";
+
+export async function renderSales(container) {
+  container.innerHTML = `<div class="card">Carregando histórico de cupons e notas fiscais...</div>`;
+
+  let modeloFilter = "";
+  let statusFilter = "";
+  let sales = [];
+
+  async function loadSales() {
+    const qs = new URLSearchParams();
+    if (modeloFilter) qs.set("modelo", modeloFilter);
+    if (statusFilter) qs.set("status", statusFilter);
+    sales = await apiFetch(`/api/sales?${qs.toString()}`);
+  }
+
+  function draw() {
+    container.innerHTML = `
+      <div class="card" style="margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+          <select id="sales-mod" style="width:180px;">
+            <option value="">Todos os Modelos</option>
+            <option value="65" ${modeloFilter === "65" ? "selected" : ""}>NFC-e (Modelo 65)</option>
+            <option value="55" ${modeloFilter === "55" ? "selected" : ""}>NF-e (Modelo 55)</option>
+          </select>
+          <select id="sales-status" style="width:200px;">
+            <option value="">Todos os Status</option>
+            <option value="PREVISAO_EMITIDA" ${statusFilter === "PREVISAO_EMITIDA" ? "selected" : ""}>Previsão Emitida</option>
+            <option value="CANCELADA" ${statusFilter === "CANCELADA" ? "selected" : ""}>Canceladas</option>
+          </select>
+        </div>
+        <div class="form-hint">${sales.length} documento(s) encontrado(s)</div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">Cupons Fiscais (NFC-e 65) &amp; Notas Fiscais (NF-e 55)</h3>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Documento</th>
+                <th>Chave de Acesso (44 dígitos)</th>
+                <th>Destinatário</th>
+                <th>Peças</th>
+                <th>Total</th>
+                <th>IBS / CBS</th>
+                <th>Status</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${
+                sales.length
+                  ? sales
+                      .map(
+                        (s) => `
+                    <tr>
+                      <td>
+                        <span class="badge ${s.modelo === "65" ? "badge-primary" : "badge-info"}">
+                          ${s.modelo === "65" ? "NFC-e 65" : "NF-e 55"}
+                        </span>
+                        <div class="mono" style="font-size:11.5px;margin-top:3px;">Série ${s.serie} • Nº ${String(s.numero).padStart(6, "0")}</div>
+                      </td>
+                      <td class="mono" style="font-size:11px;max-width:210px;word-break:break-all;">
+                        ${formatChave(s.chave_acesso)}
+                        <div class="form-hint">${escapeHtml(s.created_at)}</div>
+                      </td>
+                      <td>
+                        <div style="font-weight:600;">${escapeHtml(s.dest_nome)}</div>
+                        <div class="form-hint">${s.dest_doc ? escapeHtml(s.dest_doc) : "Não identificado"} • ${escapeHtml(s.dest_uf)}</div>
+                      </td>
+                      <td>${s.qtd_itens} un</td>
+                      <td style="font-weight:700;">${brl(s.total)}</td>
+                      <td class="mono" style="font-size:11.5px;">${brl(s.total_ibs + s.total_cbs)}</td>
+                      <td>
+                        <span class="badge ${s.status === "CANCELADA" ? "badge-danger" : "badge-success"}">
+                          ${s.status === "CANCELADA" ? "Cancelada" : "Emitida"}
+                        </span>
+                      </td>
+                      <td>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                          <button class="btn btn-outline btn-sm sale-view" data-id="${s.id}">DANFE / XML</button>
+                          <button class="btn btn-outline btn-sm sale-pdf" data-id="${s.id}">PDF</button>
+                          <button class="btn btn-emerald btn-sm sale-whatsapp" data-id="${s.id}">Enviar WhatsApp</button>
+                          <a class="btn btn-outline btn-sm" href="/api/sales/${s.id}/xml" target="_blank">XML</a>
+                          ${
+                            s.status !== "CANCELADA"
+                              ? `<button class="btn btn-outline btn-sm sale-cancel" data-id="${s.id}" style="color:var(--danger);">Cancelar</button>`
+                              : ""
+                          }
+                        </div>
+                      </td>
+                    </tr>`
+                      )
+                      .join("")
+                  : `<tr><td colspan="8" style="text-align:center;padding:26px;">Nenhum cupom emitido para este filtro.</td></tr>`
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    container.querySelector("#sales-mod").addEventListener("change", async (e) => {
+      modeloFilter = e.target.value;
+      await loadSales();
+      draw();
+    });
+    container.querySelector("#sales-status").addEventListener("change", async (e) => {
+      statusFilter = e.target.value;
+      await loadSales();
+      draw();
+    });
+    container.querySelectorAll(".sale-view").forEach((b) =>
+      b.addEventListener("click", () => openFiscalDocumentModal(Number(b.dataset.id)))
+    );
+    container.querySelectorAll(".sale-pdf").forEach((b) =>
+      b.addEventListener("click", () => downloadSalePdf(Number(b.dataset.id)))
+    );
+    container.querySelectorAll(".sale-whatsapp").forEach((b) =>
+      b.addEventListener("click", () => openWhatsAppSendModal(Number(b.dataset.id)))
+    );
+    container.querySelectorAll(".sale-cancel").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const just = prompt("Informe a justificativa do cancelamento (mínimo 15 caracteres):");
+        if (!just) return;
+        if (just.trim().length < 15) {
+          showToast("A justificativa SEFAZ exige no mínimo 15 caracteres.", "error");
+          return;
+        }
+        try {
+          await apiFetch(`/api/sales/${b.dataset.id}/cancel`, {
+            method: "POST",
+            body: JSON.stringify({ justificativa: just.trim() }),
+          });
+          showToast("Documento cancelado e estoque da grade estornado!", "success");
+          await loadSales();
+          draw();
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      })
+    );
+  }
+
+  try {
+    await loadSales();
+    draw();
+  } catch (err) {
+    container.innerHTML = `<div class="alert alert-danger">Erro ao carregar vendas: ${escapeHtml(err.message)}</div>`;
+  }
+}

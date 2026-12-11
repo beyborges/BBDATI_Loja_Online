@@ -1,0 +1,254 @@
+"""SEFAZ NF-e / NFC-e Layout 4.00 + NT 2025.002 (IBS/CBS) XML generator."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+from xml.sax.saxutils import escape
+
+
+def _fmt(val: float, decimals: int = 2) -> str:
+    return f"{float(val):.{decimals}f}"
+
+
+def build_nfe_xml(
+    config: dict[str, Any],
+    sale_header: dict[str, Any],
+    items: list[dict[str, Any]],
+    payments: list[dict[str, Any]],
+    cnf: str,
+    dt: datetime | None = None,
+) -> str:
+    """Build a structured SEFAZ NF-e (55) or NFC-e (65) XML including NT 2025.002 IBS/CBS."""
+    dt = dt or datetime.now()
+    dh_emi = dt.strftime("%Y-%m-%dT%H:%M:%S-03:00")
+    chave = sale_header["chave_acesso"]
+    cdv = chave[-1]
+    modelo = str(sale_header["modelo"])
+    crt = int(config["crt"])
+    cnpj_emit = "".join(ch for ch in config["cnpj"] if ch.isdigit()).zfill(14)
+
+    ind_pres = "1"  # Operação presencial
+    tp_imp = "4" if modelo == "65" else "1"  # 4=DANFE NFC-e, 1=DANFE Retrato
+    fin_nfe = "1"
+    ind_final = "1"
+
+    dest_xml = ""
+    dest_doc = "".join(ch for ch in (sale_header.get("dest_doc") or "") if ch.isdigit())
+    dest_nome = sale_header.get("dest_nome") or ""
+    if modelo == "55" or dest_doc:
+        tag_doc = f"<CNPJ>{dest_doc}</CNPJ>" if len(dest_doc) == 14 else (f"<CPF>{dest_doc}</CPF>" if len(dest_doc) == 11 else "")
+        nome_val = dest_nome if int(config["ambiente"]) == 1 else "NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL"
+        ind_ie = "9"
+        if len(dest_doc) == 14 and sale_header.get("dest_ie"):
+            ind_ie = "1"
+        dest_xml = f"""
+    <dest>
+      {tag_doc}
+      <xNome>{escape(nome_val)}</xNome>
+      <indIEDest>{ind_ie}</indIEDest>
+    </dest>"""
+
+    det_blocks: list[str] = []
+    for item in items:
+        cest_tag = f"\n        <CEST>{escape(item['cest'])}</CEST>" if item.get("cest") else ""
+        gtin = item["gtin"] if item["gtin"] and item["gtin"] != "SEM GTIN" else "SEM GTIN"
+        origem = item["origem"]
+        csosn_cst = item["csosn_cst"]
+
+        if crt in (1, 2):
+            icms_inner = f"""<ICMSSN{csosn_cst if csosn_cst in ('102','103','300','400') else '102'}>
+            <orig>{origem}</orig>
+            <CSOSN>{csosn_cst}</CSOSN>
+          </ICMSSN{csosn_cst if csosn_cst in ('102','103','300','400') else '102'}>"""
+            if csosn_cst == "500":
+                icms_inner = f"""<ICMSSN500>
+            <orig>{origem}</orig>
+            <CSOSN>500</CSOSN>
+          </ICMSSN500>"""
+            elif csosn_cst == "900":
+                icms_inner = f"""<ICMSSN900>
+            <orig>{origem}</orig>
+            <CSOSN>900</CSOSN>
+          </ICMSSN900>"""
+        else:
+            icms_inner = f"""<ICMS{csosn_cst if csosn_cst in ('00','20','40','60','90') else '00'}>
+            <orig>{origem}</orig>
+            <CST>{csosn_cst}</CST>
+            <modBC>3</modBC>
+            <vBC>{_fmt(item['base_icms'])}</vBC>
+            <pICMS>{_fmt(item['aliq_icms'])}</pICMS>
+            <vICMS>{_fmt(item['valor_icms'])}</vICMS>
+          </ICMS{csosn_cst if csosn_cst in ('00','20','40','60','90') else '00'}>"""
+
+        desc_grade = item["descricao"]
+        if item.get("tamanho") or item.get("cor"):
+            desc_grade = f"{desc_grade} ({item.get('tamanho','')}/{item.get('cor','')})".strip()
+
+        det_blocks.append(f"""
+    <det nItem="{item['n_item']}">
+      <prod>
+        <cProd>{escape(item['codigo_interno'])}</cProd>
+        <cEAN>{escape(gtin)}</cEAN>
+        <xProd>{escape(desc_grade)}</xProd>
+        <NCM>{escape(item['ncm'])}</NCM>{cest_tag}
+        <CFOP>{escape(item['cfop'])}</CFOP>
+        <uCom>{escape(item['u_com'])}</uCom>
+        <qCom>{_fmt(item['quantidade'], 4)}</qCom>
+        <vUnCom>{_fmt(item['valor_unitario'], 4)}</vUnCom>
+        <vProd>{_fmt(item['valor_total'] + item['desconto'])}</vProd>
+        <cEANTrib>{escape(gtin)}</cEANTrib>
+        <uTrib>{escape(item['u_com'])}</uTrib>
+        <qTrib>{_fmt(item['quantidade'], 4)}</qTrib>
+        <vUnTrib>{_fmt(item['valor_unitario'], 4)}</vUnTrib>
+        <vDesc>{_fmt(item['desconto'])}</vDesc>
+        <indTot>1</indTot>
+      </prod>
+      <imposto>
+        <vTotTrib>{_fmt(item['valor_aprox_tributos'])}</vTotTrib>
+        <ICMS>
+          {icms_inner}
+        </ICMS>
+        <PIS>
+          <PISOutr>
+            <CST>{escape(item['cst_pis'])}</CST>
+            <vBC>{_fmt(item['valor_total'])}</vBC>
+            <pPIS>{_fmt(item['aliq_pis'], 4)}</pPIS>
+            <vPIS>{_fmt(item['valor_pis'])}</vPIS>
+          </PISOutr>
+        </PIS>
+        <COFINS>
+          <COFINSOutr>
+            <CST>{escape(item['cst_cofins'])}</CST>
+            <vBC>{_fmt(item['valor_total'])}</vBC>
+            <pCOFINS>{_fmt(item['aliq_cofins'], 4)}</pCOFINS>
+            <vCOFINS>{_fmt(item['valor_cofins'])}</vCOFINS>
+          </COFINSOutr>
+        </COFINS>
+        <IBSCBS>
+          <CST>{escape(item['cst_ibs_cbs'])}</CST>
+          <cClassTrib>{escape(item['c_class_trib'])}</cClassTrib>
+          <gIBSCBS>
+            <vBC>{_fmt(item['valor_total'])}</vBC>
+            <gIBSUF>
+              <pIBSUF>{_fmt(item['aliq_ibs_uf'], 4)}</pIBSUF>
+              <vIBSUF>{_fmt(item['valor_total'] * item['aliq_ibs_uf'] / 100.0)}</vIBSUF>
+            </gIBSUF>
+            <gIBSMun>
+              <pIBSMun>{_fmt(item['aliq_ibs_mun'], 4)}</pIBSMun>
+              <vIBSMun>{_fmt(item['valor_total'] * item['aliq_ibs_mun'] / 100.0)}</vIBSMun>
+            </gIBSMun>
+            <vIBS>{_fmt(item['valor_ibs'])}</vIBS>
+            <gCBS>
+              <pCBS>{_fmt(item['aliq_cbs'], 4)}</pCBS>
+              <vCBS>{_fmt(item['valor_cbs'])}</vCBS>
+            </gCBS>
+          </gIBSCBS>
+        </IBSCBS>
+      </imposto>
+    </det>""")
+
+    pag_blocks = []
+    for p in payments:
+        pag_blocks.append(f"""
+      <detPag>
+        <tPag>{escape(p['t_pag'])}</tPag>
+        <vPag>{_fmt(p['valor'])}</vPag>
+      </detPag>""")
+
+    supl_xml = ""
+    if modelo == "65":
+        supl_xml = f"""
+  <infNFeSupl>
+    <qrCode><![CDATA[{sale_header['qrcode_url']}]]></qrCode>
+    <urlChave>https://www.nfce.fazenda.{config['uf'].lower()}.gov.br/consulta</urlChave>
+  </infNFeSupl>"""
+
+    total_vbc = sum(i["base_icms"] for i in items)
+    xml = f"""<?xml version="1.0" encoding="UTF-8"?>
+<NFe xmlns="http://www.portalfiscal.inf.br/nfe">
+  <infNFe versao="4.00" Id="NFe{chave}">
+    <ide>
+      <cUF>{escape(config['cuf'])}</cUF>
+      <cNF>{escape(cnf)}</cNF>
+      <natOp>VENDA DE MERCADORIA DE VESTUARIO</natOp>
+      <mod>{modelo}</mod>
+      <serie>{sale_header['serie']}</serie>
+      <nNF>{sale_header['numero']}</nNF>
+      <dhEmi>{dh_emi}</dhEmi>
+      <tpNF>1</tpNF>
+      <idDest>{'2' if modelo == '55' and sale_header.get('dest_uf','SP') != config['uf'] else '1'}</idDest>
+      <cMunFG>{escape(config['cmun'])}</cMunFG>
+      <tpImp>{tp_imp}</tpImp>
+      <tpEmis>1</tpEmis>
+      <cDV>{cdv}</cDV>
+      <tpAmb>{config['ambiente']}</tpAmb>
+      <finNFe>{fin_nfe}</finNFe>
+      <indFinal>{ind_final}</indFinal>
+      <indPres>{ind_pres}</indPres>
+      <procEmi>0</procEmi>
+      <verProc>ModaFiscal-ERP-2026.1</verProc>
+    </ide>
+    <emit>
+      <CNPJ>{cnpj_emit}</CNPJ>
+      <xNome>{escape(config['razao_social'])}</xNome>
+      <xFant>{escape(config['nome_fantasia'])}</xFant>
+      <enderEmit>
+        <xLgr>{escape(config['logradouro'])}</xLgr>
+        <nro>{escape(config['numero'])}</nro>
+        <xBairro>{escape(config['bairro'])}</xBairro>
+        <cMun>{escape(config['cmun'])}</cMun>
+        <xMun>{escape(config['municipio'])}</xMun>
+        <UF>{escape(config['uf'])}</UF>
+        <CEP>{escape(''.join(c for c in config['cep'] if c.isdigit()))}</CEP>
+        <cPais>1058</cPais>
+        <xPais>BRASIL</xPais>
+      </enderEmit>
+      <IE>{escape(''.join(c for c in config['ie'] if c.isdigit()))}</IE>
+      <CRT>{crt}</CRT>
+    </emit>{dest_xml}{''.join(det_blocks)}
+    <total>
+      <ICMSTot>
+        <vBC>{_fmt(total_vbc)}</vBC>
+        <vICMS>{_fmt(sale_header['total_icms'])}</vICMS>
+        <vICMSDeson>0.00</vICMSDeson>
+        <vFCP>0.00</vFCP>
+        <vBCST>0.00</vBCST>
+        <vST>0.00</vST>
+        <vFCPST>0.00</vFCPST>
+        <vFCPSTRet>0.00</vFCPSTRet>
+        <vProd>{_fmt(sale_header['subtotal'])}</vProd>
+        <vFrete>0.00</vFrete>
+        <vSeg>0.00</vSeg>
+        <vDesc>{_fmt(sale_header['desconto'])}</vDesc>
+        <vII>0.00</vII>
+        <vIPI>0.00</vIPI>
+        <vIPIDevol>0.00</vIPIDevol>
+        <vPIS>{_fmt(sale_header['total_pis'])}</vPIS>
+        <vCOFINS>{_fmt(sale_header['total_cofins'])}</vCOFINS>
+        <vOutro>0.00</vOutro>
+        <vNF>{_fmt(sale_header['total'])}</vNF>
+        <vTotTrib>{_fmt(sale_header['total_aprox_tributos'])}</vTotTrib>
+      </ICMSTot>
+      <IBSCBSTot>
+        <vBCIBSCBS>{_fmt(sale_header['total'])}</vBCIBSCBS>
+        <gIBS>
+          <vIBS>{_fmt(sale_header['total_ibs'])}</vIBS>
+        </gIBS>
+        <gCBS>
+          <vCBS>{_fmt(sale_header['total_cbs'])}</vCBS>
+        </gCBS>
+      </IBSCBSTot>
+    </total>
+    <transp>
+      <modFrete>9</modFrete>
+    </transp>
+    <pag>{''.join(pag_blocks)}
+      <vTroco>{_fmt(sale_header['troco'])}</vTroco>
+    </pag>
+    <infAdic>
+      <infCpl>PREVISAO FISCAL GERADA PELO MODAFISCAL ERP (NT 2025.002 IBS/CBS). Val. Aprox. Tributos R$ {_fmt(sale_header['total_aprox_tributos'])} (Fonte IBPT).</infCpl>
+    </infAdic>
+  </infNFe>{supl_xml}
+</NFe>"""
+    return xml

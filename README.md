@@ -1,0 +1,25 @@
+# ModaFiscal ERP
+
+Aplicação local de vendas e **simulação fiscal** para vestuário. Os XMLs, PDFs, chaves e QR Codes produzidos pelo sistema são prévias; o projeto não assina, transmite nem obtém autorização da SEFAZ. A API bloqueia emissões no ambiente de produção e não aceita o estado de documento autorizado.
+
+## Executar
+
+Instale as dependências de `requirements.txt` e execute `./run.ps1`. O servidor escuta em `127.0.0.1:8010` por padrão.
+
+Na primeira inicialização, a senha do usuário `master` é gerada e exibida no terminal. Também é possível defini-la antes de iniciar o servidor com a variável de ambiente `MODAFISCAL_MASTER_PASSWORD` (mínimo de 12 caracteres). Uma instalação antiga com a senha pública `Master@0102` tem essa senha substituída na próxima inicialização e suas sessões são encerradas. A senha é exibida no terminal somente quando gerada automaticamente; guarde-a em um gerenciador de senhas.
+
+Se não tiver acesso à senha gerada, execute `python -m app.reset_master` no computador do servidor. O comando gera outra senha, mostra-a no terminal e encerra as sessões antigas. Para escolher a senha, defina `MODAFISCAL_MASTER_PASSWORD` antes de executar o comando.
+
+O banco SQLite fica em `data/lojafiscal.db`, ou no caminho definido por `LOJA_DB_PATH`. Faça backup desse arquivo antes de atualizar uma instalação com dados reais. O sistema inclui dados de demonstração quando inicia com um banco vazio.
+
+## Testes
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+O teste de certificado gera um arquivo PFX de teste. A aplicação valida certificados com a biblioteca `cryptography`, inclusive em Linux.
+
+## Demonstração online
+
+O arquivo `render.yaml` configura um serviço web de teste no Render. Ao criar o Blueprint, informe `MODAFISCAL_MASTER_PASSWORD` com uma senha de pelo menos 12 caracteres. O banco de dados fica em `/tmp` e é **temporário**: vendas, usuários e configurações de teste desaparecem quando o serviço reinicia ou é implantado novamente. Não use essa implantação para dados reais nem para emissão fiscal.

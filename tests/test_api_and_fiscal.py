@@ -1,0 +1,482 @@
+"""End-to-end tests against live Uvicorn server for ModaFiscal ERP."""
+
+from __future__ import annotations
+
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import urllib.error
+import urllib.request
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+from app.fiscal import calculate_mod11_dv, generate_valid_ean13, validate_gtin
+
+
+def _free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class ModaFiscalTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp_dir = tempfile.TemporaryDirectory()
+        cls.db_path = Path(cls.tmp_dir.name) / "test_lojafiscal.db"
+        cls.port = _free_port()
+        cls.base_url = f"http://127.0.0.1:{cls.port}"
+
+        env = os.environ.copy()
+        env["LOJA_DB_PATH"] = str(cls.db_path)
+        env["MODAFISCAL_MASTER_PASSWORD"] = "TestMasterPassword@0102"
+
+        cls.proc = subprocess.Popen(
+            [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(cls.port)],
+            cwd=str(Path(__file__).resolve().parent.parent),
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+
+        # Wait until server accepts connections
+        deadline = time.time() + 15
+        while time.time() < deadline:
+            try:
+                with urllib.request.urlopen(f"{cls.base_url}/", timeout=1) as resp:
+                    if resp.status == 200:
+                        break
+            except Exception:
+                time.sleep(0.2)
+        else:
+            cls.proc.kill()
+            raise RuntimeError("Uvicorn server failed to start in time")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.proc.terminate()
+        try:
+            cls.proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            cls.proc.kill()
+        cls.tmp_dir.cleanup()
+
+    def _req(self, method: str, path: str, body: dict | None = None, headers: dict | None = None) -> tuple[int, dict | str]:
+        data = json.dumps(body).encode("utf-8") if body is not None else None
+        req_headers = {"Content-Type": "application/json", **(headers or {})}
+        req = urllib.request.Request(f"{self.base_url}{path}", data=data, headers=req_headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                raw = resp.read().decode("utf-8")
+                ctype = resp.headers.get("Content-Type", "")
+                return resp.status, (json.loads(raw) if "application/json" in ctype else raw)
+        except urllib.error.HTTPError as e:
+            raw = e.read().decode("utf-8")
+            try:
+                return e.code, json.loads(raw)
+            except Exception:
+                return e.code, raw
+
+    def _login_master(self) -> dict[str, str]:
+        status, body = self._req("POST", "/api/auth/login", {"username": "master", "password": "TestMasterPassword@0102"})
+        self.assertEqual(status, 200)
+        return {"Authorization": f"Bearer {body['token']}"}
+
+    def test_01_auth_master_and_protection(self):
+        status, _ = self._req("GET", "/api/dashboard")
+        self.assertEqual(status, 401)
+
+        legacy_status, _ = self._req("POST", "/api/auth/login", {"username": "master", "password": "Master@0102"})
+        self.assertEqual(legacy_status, 401)
+
+        status_bad, _ = self._req("POST", "/api/auth/login", {"username": "master", "password": "WrongPassword"})
+        self.assertEqual(status_bad, 401)
+
+        headers = self._login_master()
+        status_me, me = self._req("GET", "/api/auth/me", headers=headers)
+        self.assertEqual(status_me, 200)
+        self.assertEqual(me["username"], "master")
+        self.assertEqual(me["role"], "master")
+
+    def test_02_gtin_and_mod11(self):
+        ean = generate_valid_ean13(777)
+        ok, _ = validate_gtin(ean)
+        self.assertTrue(ok)
+        bad_ean = ean[:-1] + str((int(ean[-1]) + 1) % 10)
+        ok_bad, _ = validate_gtin(bad_ean)
+        self.assertFalse(ok_bad)
+
+        prefix43 = "3526124512378900015565001000000001112345678"
+        dv = calculate_mod11_dv(prefix43)
+        self.assertEqual(len(dv), 1)
+        self.assertTrue(dv.isdigit())
+
+    def test_03_sefaz_product_validation_blocks_rejections(self):
+        headers = self._login_master()
+
+        bad_product = {
+            "codigo_interno": "ERR-001",
+            "descricao": "Roupa",
+            "categoria": "Camisetas",
+            "ncm": "6109",
+            "u_com": "UN",
+            "u_trib": "UN",
+            "sem_gtin": False,
+            "gtin": "7898900001019",
+            "preco_venda": 50.0,
+            "usa_grade": True,
+            "origem": 0,
+            "cest": "",
+            "csosn": "500",
+            "cst_icms": "60",
+            "cfop_interno": "5405",
+            "cfop_interestadual": "6404",
+            "cst_pis": "04",
+            "cst_cofins": "04",
+            "cst_ibs_cbs": "000",
+            "c_class_trib": "000001",
+            "variants": [{"sku_variacao": "ERR-P", "tamanho": "P", "cor": "Preto", "estoque": 5}],
+        }
+        st_val, body = self._req("POST", "/api/products/validate", bad_product, headers=headers)
+        self.assertEqual(st_val, 200)
+        self.assertFalse(body["valid"])
+        fields = {e["campo"] for e in body["errors"]}
+        self.assertIn("ncm", fields)
+        self.assertIn("gtin", fields)
+        self.assertIn("cest", fields)
+        self.assertIn("cst_pis", fields)
+
+        good_product = {
+            "codigo_interno": "TST-VEST-99",
+            "descricao": "Vestido Longo Seda Mista Estampado",
+            "categoria": "Vestidos (Tecido Plano Cap. 62)",
+            "composicao": "70% Viscose, 30% Seda",
+            "ncm": "62044300",
+            "u_com": "UN",
+            "u_trib": "UN",
+            "sem_gtin": False,
+            "gtin": generate_valid_ean13(999),
+            "preco_custo": 120.0,
+            "preco_venda": 320.0,
+            "usa_grade": True,
+            "origem": 0,
+            "cest": "2805900",
+            "csosn": "500",
+            "cst_icms": "60",
+            "cfop_interno": "5405",
+            "cfop_interestadual": "6404",
+            "cst_pis": "49",
+            "aliq_pis": 0.0,
+            "cst_cofins": "49",
+            "aliq_cofins": 0.0,
+            "cst_ibs_cbs": "000",
+            "c_class_trib": "000001",
+            "aliq_ibs_uf": 0.10,
+            "aliq_ibs_mun": 0.00,
+            "aliq_cbs": 0.90,
+            "variants": [
+                {"sku_variacao": "TST-VEST-99-P-AZ", "tamanho": "P", "cor": "Azul", "estoque": 10, "estoque_minimo": 2},
+                {"sku_variacao": "TST-VEST-99-M-AZ", "tamanho": "M", "cor": "Azul", "estoque": 6, "estoque_minimo": 2},
+            ],
+        }
+        st_create, created = self._req("POST", "/api/products", good_product, headers=headers)
+        self.assertEqual(st_create, 201)
+        self.assertTrue(created["validacao_sefaz"]["valid"])
+        self.assertEqual(created["estoque_total"], 16)
+
+        # Accounting fiscal fields configuration: mark CEST required
+        st_fget, fget = self._req("GET", "/api/fiscal/fields-config", headers=headers)
+        self.assertEqual(st_fget, 200)
+        self.assertGreaterEqual(len(fget["fields"]), 10)
+
+        updated_fields = [
+            {
+                "key": f["key"],
+                "visible": True if f["key"] == "cest" else f["visible"],
+                "required": True if f["key"] == "cest" else f["required"],
+            }
+            for f in fget["fields"]
+        ]
+        st_fput, fput = self._req("PUT", "/api/fiscal/fields-config", {"fields": updated_fields}, headers=headers)
+        self.assertEqual(st_fput, 200)
+        cest_cfg = [f for f in fput["fields"] if f["key"] == "cest"][0]
+        self.assertTrue(cest_cfg["visible"])
+        self.assertTrue(cest_cfg["required"])
+
+        # Product without ST but missing CEST now fails accounting requirement
+        no_cest_prod = {**good_product, "codigo_interno": "TST-NO-CEST", "csosn": "102", "cest": ""}
+        _, val_no_cest = self._req("POST", "/api/products/validate", no_cest_prod, headers=headers)
+        self.assertFalse(val_no_cest["valid"])
+        self.assertIn("cest", {e["campo"] for e in val_no_cest["errors"]})
+
+    def test_04_pdv_emit_nfce_xml_and_cancel_restores_stock(self):
+        headers = self._login_master()
+        _, prods = self._req("GET", "/api/products?search=TST-VEST-99", headers=headers)
+        self.assertEqual(len(prods), 1)
+        prod = prods[0]
+        var_p = prod["variants"][0]
+        initial_stock = var_p["estoque"]
+
+        st_inter, _ = self._req(
+            "POST",
+            "/api/sales/preview",
+            {
+                "modelo": "65",
+                "dest_uf": "RJ",
+                "items": [{"product_id": prod["id"], "variant_id": var_p["id"], "quantidade": 1}],
+            },
+            headers=headers,
+        )
+        self.assertEqual(st_inter, 422)
+
+        st_emit, sale = self._req(
+            "POST",
+            "/api/sales/emit",
+            {
+                "modelo": "65",
+                "dest_uf": "SP",
+                "dest_nome": "CLIENTE TESTE SP",
+                "dest_doc": "39053344705",
+                "desconto_global": 20.0,
+                "items": [{"product_id": prod["id"], "variant_id": var_p["id"], "quantidade": 2}],
+                "payments": [{"t_pag": "17", "valor": 620.0}],
+            },
+            headers=headers,
+        )
+        self.assertEqual(st_emit, 201)
+        self.assertEqual(sale["total"], 620.0)
+        self.assertEqual(len(sale["chave_acesso"]), 44)
+        self.assertEqual(sale["chave_acesso"][-1], calculate_mod11_dv(sale["chave_acesso"][:-1]))
+        self.assertGreater(sale["total_ibs"], 0)
+        self.assertGreater(sale["total_cbs"], 0)
+
+        st_xml, xml_text = self._req("GET", f"/api/sales/{sale['id']}/xml", headers=headers)
+        self.assertEqual(st_xml, 200)
+        root = ET.fromstring(xml_text)
+        self.assertIn("IBSCBS", xml_text)
+        self.assertIn("IBSCBSTot", xml_text)
+        self.assertIn("qrCode", xml_text)
+        self.assertTrue(root.tag.endswith("NFe"))
+
+        # Verify PDF generation for NFC-e 65 and seeded NF-e 55
+        for target_id in (sale["id"], 3):
+            req_pdf = urllib.request.Request(
+                f"{self.base_url}/api/sales/{target_id}/pdf",
+                headers=headers,
+                method="GET",
+            )
+            with urllib.request.urlopen(req_pdf, timeout=10) as pdf_resp:
+                self.assertEqual(pdf_resp.status, 200)
+                self.assertEqual(pdf_resp.headers.get("Content-Type"), "application/pdf")
+                pdf_bytes = pdf_resp.read()
+                self.assertTrue(pdf_bytes.startswith(b"%PDF-"))
+                self.assertGreater(len(pdf_bytes), 1000)
+
+        _, after_emit = self._req("GET", f"/api/products/{prod['id']}", headers=headers)
+        self.assertEqual(after_emit["variants"][0]["estoque"], initial_stock - 2)
+
+        st_today, today_list = self._req("GET", "/api/sales?today_only=true", headers=headers)
+        self.assertEqual(st_today, 200)
+        matching_today = [s for s in today_list if s["id"] == sale["id"]]
+        self.assertEqual(len(matching_today), 1)
+        self.assertEqual(matching_today[0]["forma_pagamento"], "PIX")
+
+        st_cancel, canceled = self._req(
+            "POST",
+            f"/api/sales/{sale['id']}/cancel",
+            {"justificativa": "Erro de digitacao no teste automatizado"},
+            headers=headers,
+        )
+        self.assertEqual(st_cancel, 200)
+        self.assertEqual(canceled["status"], "CANCELADA")
+
+        _, after_cancel = self._req("GET", f"/api/products/{prod['id']}", headers=headers)
+        self.assertEqual(after_cancel["variants"][0]["estoque"], initial_stock)
+
+    def test_05_cash_register_and_user_permissions(self):
+        headers = self._login_master()
+
+        # 1. Verify seeded open cash register & add suprimento / sangria
+        st_cash, cash = self._req("GET", "/api/cash/status", headers=headers)
+        self.assertEqual(st_cash, 200)
+        self.assertIsNotNone(cash["open_register"])
+        initial_drawer = cash["open_register"]["resumo"]["saldo_gaveta_dinheiro"]
+
+        st_sup, after_sup = self._req(
+            "POST",
+            "/api/cash/movement",
+            {"movement_type": "SUPRIMENTO", "amount": 50.0, "description": "Troco extra"},
+            headers=headers,
+        )
+        self.assertEqual(st_sup, 201)
+        self.assertAlmostEqual(after_sup["resumo"]["saldo_gaveta_dinheiro"], initial_drawer + 50.0, places=2)
+
+        st_san, after_san = self._req(
+            "POST",
+            "/api/cash/movement",
+            {"movement_type": "SANGRIA", "amount": 20.0, "description": "Pagamento motoboy"},
+            headers=headers,
+        )
+        self.assertEqual(st_san, 201)
+        self.assertAlmostEqual(after_san["resumo"]["saldo_gaveta_dinheiro"], initial_drawer + 30.0, places=2)
+
+        # Close and reopen register
+        st_cls, closed = self._req(
+            "POST",
+            "/api/cash/close",
+            {"closing_balance_counted": initial_drawer + 30.0, "notes": "Fechamento teste"},
+            headers=headers,
+        )
+        self.assertEqual(st_cls, 200)
+        self.assertEqual(closed["status"], "FECHADO")
+
+        st_reopen, reopened = self._req(
+            "POST",
+            "/api/cash/open",
+            {"opening_balance": 150.0, "notes": "Novo turno"},
+            headers=headers,
+        )
+        self.assertEqual(st_reopen, 201)
+        self.assertEqual(reopened["resumo"]["saldo_gaveta_dinheiro"], 150.0)
+
+        # 2. User control & module permissions
+        st_ucreate, created_u = self._req(
+            "POST",
+            "/api/users",
+            {
+                "username": "caixa1",
+                "full_name": "Operador Caixa 1",
+                "role": "operador",
+                "password": "Senha@123",
+                "permissions": ["pdv", "caixa"],
+            },
+            headers=headers,
+        )
+        self.assertEqual(st_ucreate, 201)
+        self.assertEqual(created_u["permissions"], ["pdv", "caixa"])
+
+        # Log in as caixa1
+        st_ulogin, ulogin = self._req("POST", "/api/auth/login", {"username": "caixa1", "password": "Senha@123"})
+        self.assertEqual(st_ulogin, 200)
+        op_headers = {"Authorization": f"Bearer {ulogin['token']}"}
+
+        # Allowed: caixa & pdv products list
+        st_op_cash, _ = self._req("GET", "/api/cash/status", headers=op_headers)
+        self.assertEqual(st_op_cash, 200)
+        st_op_prod, _ = self._req("GET", "/api/products", headers=op_headers)
+        self.assertEqual(st_op_prod, 200)
+        st_op_cfg, op_cfg = self._req("GET", "/api/fiscal/config", headers=op_headers)
+        self.assertEqual(st_op_cfg, 200)
+        self.assertNotIn("csc_token", op_cfg)
+
+        # Forbidden: dashboard & controle & settings
+        st_op_dash, _ = self._req("GET", "/api/dashboard", headers=op_headers)
+        self.assertEqual(st_op_dash, 403)
+        st_op_ctrl, _ = self._req("GET", "/api/users", headers=op_headers)
+        self.assertEqual(st_op_ctrl, 403)
+
+        # Update permissions from master
+        st_updt, updated_u = self._req(
+            "PUT",
+            f"/api/users/{created_u['id']}",
+            {"permissions": ["pdv", "caixa", "dashboard"]},
+            headers=headers,
+        )
+        self.assertEqual(st_updt, 200)
+        self.assertIn("dashboard", updated_u["permissions"])
+        st_op_dash2, _ = self._req("GET", "/api/dashboard", headers=op_headers)
+        self.assertEqual(st_op_dash2, 200)
+
+    def test_06_digital_certificate_a1_upload_validate_remove(self):
+        import base64
+
+        headers = self._login_master()
+        pfx_path = Path(self.tmp_dir.name) / "teste_a1.pfx"
+        ps_gen = """
+$ErrorActionPreference = 'Stop'
+$rsa = [System.Security.Cryptography.RSA]::Create(2048)
+$req = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=ATELIER PAULISTA TESTE A1', $rsa, [System.Security.Cryptography.HashAlgorithmName]::SHA256, [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
+$cert = $req.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-1), [DateTimeOffset]::Now.AddYears(1))
+[System.IO.File]::WriteAllBytes($env:MODAFISCAL_TEST_PFX, $cert.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Pfx, 'Cert@2026'))
+"""
+        proc = subprocess.run(["powershell", "-NoProfile", "-Command", ps_gen], env={**os.environ, "MODAFISCAL_TEST_PFX": str(pfx_path)}, capture_output=True, text=True, timeout=20)
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        b64 = base64.b64encode(pfx_path.read_bytes()).decode("ascii")
+
+        # Wrong password rejected
+        st_bad, _ = self._req(
+            "POST",
+            "/api/fiscal/certificate",
+            {"filename": "teste_a1.pfx", "content_base64": b64, "password": "SenhaErrada"},
+            headers=headers,
+        )
+        self.assertEqual(st_bad, 422)
+
+        # Valid password accepted
+        st_ok, cfg_with_cert = self._req(
+            "POST",
+            "/api/fiscal/certificate",
+            {"filename": "teste_a1.pfx", "content_base64": b64, "password": "Cert@2026"},
+            headers=headers,
+        )
+        self.assertEqual(st_ok, 200)
+        self.assertTrue(cfg_with_cert["has_certificate"])
+        self.assertEqual(cfg_with_cert["cert_filename"], "teste_a1.pfx")
+        self.assertIn("ATELIER PAULISTA TESTE A1", cfg_with_cert["cert_subject"])
+        self.assertNotIn("cert_password_enc", cfg_with_cert)
+
+        # Remove certificate
+        st_del, cfg_removed = self._req("DELETE", "/api/fiscal/certificate", headers=headers)
+        self.assertEqual(st_del, 200)
+        self.assertFalse(cfg_removed["has_certificate"])
+        self.assertEqual(cfg_removed["cert_filename"], "")
+
+    def test_07_sale_guards_prevent_invalid_stock_payment_and_fiscal_status(self):
+        headers = self._login_master()
+        _, products = self._req("GET", "/api/products?search=TST-VEST-99", headers=headers)
+        product = products[0]
+        variant = product["variants"][0]
+        item = {"product_id": product["id"], "variant_id": variant["id"], "quantidade": 1}
+        base = {"modelo": "65", "dest_uf": "SP", "items": [item], "payments": [{"t_pag": "17", "valor": 320.0}]}
+
+        st_fraction, _ = self._req("POST", "/api/sales/preview", {**base, "items": [{**item, "quantidade": 1.5}]}, headers)
+        self.assertEqual(st_fraction, 422)
+
+        requested = variant["estoque"] // 2 + 1
+        st_duplicate, _ = self._req("POST", "/api/sales/preview", {**base, "items": [{**item, "quantidade": requested}] * 2}, headers)
+        self.assertEqual(st_duplicate, 422)
+
+        st_pix, _ = self._req("POST", "/api/sales/emit", {**base, "payments": [{"t_pag": "17", "valor": 500.0}]}, headers)
+        self.assertEqual(st_pix, 422)
+
+        st_authorized, _ = self._req("POST", "/api/sales/emit", {**base, "emitir_como": "AUTORIZADA_HOMOLOG"}, headers)
+        self.assertEqual(st_authorized, 422)
+
+        st_config, config = self._req("GET", "/api/fiscal/config", headers=headers)
+        self.assertEqual(st_config, 200)
+        st_update, _ = self._req("PUT", "/api/fiscal/config", {**config, "ambiente": 1}, headers)
+        self.assertEqual(st_update, 200)
+        try:
+            st_production, _ = self._req("POST", "/api/sales/emit", base, headers)
+            self.assertEqual(st_production, 422)
+        finally:
+            self._req("PUT", "/api/fiscal/config", {**config, "ambiente": 2}, headers)
+
+    def test_08_local_master_reset_revokes_existing_sessions(self):
+        old_headers = self._login_master()
+        env = {**os.environ, "LOJA_DB_PATH": str(self.db_path), "MODAFISCAL_MASTER_PASSWORD": "AnotherStrongMasterPassword@2026"}
+        proc = subprocess.run([sys.executable, "-m", "app.reset_master"], cwd=str(Path(__file__).resolve().parent.parent), env=env, capture_output=True, text=True, timeout=10)
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        st_old, _ = self._req("GET", "/api/auth/me", headers=old_headers)
+        self.assertEqual(st_old, 401)
+        st_login, _ = self._req("POST", "/api/auth/login", {"username": "master", "password": "AnotherStrongMasterPassword@2026"})
+        self.assertEqual(st_login, 200)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
