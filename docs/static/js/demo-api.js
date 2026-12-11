@@ -186,7 +186,11 @@ export async function demoApiFetch(path, options = {}) {
   const body = options.body ? JSON.parse(options.body) : {};
   if (route === "/api/auth/login" && method === "POST") {
     const user = db.users.find((candidate) => candidate.username === String(body.username || "").trim().toLowerCase() && candidate.active);
-    if (!user || String(body.password || "") !== (user.password || (user.username === "master" ? "Demo@2026" : ""))) fail(401, "Usuário ou senha inválidos.");
+    if (!user || String(body.password || "") !== (user.password || (user.username === "master" ? "Demo@2026" : ""))) {
+      fail(401, user?.username === "master"
+        ? "Senha da demonstração inválida. Use Demo@2026; a senha do sistema local não funciona neste site."
+        : "Usuário ou senha inválidos.");
+    }
     sessionStorage.setItem(SESSION_KEY, String(user.id));
     return { token: "demo-local-session", user: safeUser(user), expires_at: "" };
   }
