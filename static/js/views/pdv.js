@@ -168,8 +168,8 @@ export async function renderPdv(container) {
       const troco = selectedPay === "01" ? Math.max(0, Number(valorRecebido || 0) - total) : 0;
 
       modalRoot.innerHTML = `
-        <div class="modal-backdrop" id="pay-backdrop">
-          <div class="modal-box" style="max-width:520px;">
+        <div class="modal-backdrop payment-modal-backdrop" id="pay-backdrop">
+          <div class="modal-box payment-modal-box" style="max-width:520px;">
             <div class="modal-head">
               <strong>Finalizar Compra — Condição de Recebimento</strong>
               <button type="button" class="btn btn-outline btn-sm" id="pay-close">Fechar</button>
@@ -401,7 +401,9 @@ export async function renderPdv(container) {
             if (!selectedVariants[p.id] && activeVars.length) {
               selectedVariants[p.id] = activeVars[0].id;
             }
-            const qtyVal = itemQuantities[p.id] || 1;
+            const selectedVar = activeVars.find((v) => v.id === Number(selectedVariants[p.id]));
+            const maxStock = p.usa_grade ? selectedVar?.estoque || 0 : p.estoque_unico;
+            const qtyVal = Math.min(maxStock || 1, itemQuantities[p.id] || 1);
             const outOfStock = p.usa_grade ? activeVars.length === 0 : p.estoque_unico <= 0;
 
             return `
@@ -429,8 +431,14 @@ export async function renderPdv(container) {
                   }
                 </td>
                 <td style="font-weight:700;white-space:nowrap;">${brl(p.preco_venda)}</td>
-                <td style="width:90px;">
-                  <input type="number" min="1" value="${qtyVal}" class="pdv-qty-input" data-pid="${p.id}" style="padding:6px 8px;text-align:center;" ${outOfStock ? "disabled" : ""} />
+                <td class="pdv-qty-cell">
+                  <div class="pdv-qty-control">
+                    <input type="number" min="1" max="${maxStock}" value="${qtyVal}" class="pdv-qty-input" data-pid="${p.id}" aria-label="Quantidade de ${escapeHtml(p.descricao)}" ${outOfStock ? "disabled" : ""} />
+                    <div class="pdv-qty-steps">
+                      <button type="button" class="pdv-qty-step" data-pid="${p.id}" data-step="1" aria-label="Aumentar quantidade de ${escapeHtml(p.descricao)}" ${outOfStock ? "disabled" : ""}>▲</button>
+                      <button type="button" class="pdv-qty-step" data-pid="${p.id}" data-step="-1" aria-label="Diminuir quantidade de ${escapeHtml(p.descricao)}" ${outOfStock ? "disabled" : ""}>▼</button>
+                    </div>
+                  </div>
                 </td>
                 <td style="width:110px;text-align:right;">
                   <button type="button" class="btn btn-primary btn-sm pdv-add-btn" data-pid="${p.id}" ${outOfStock ? "disabled" : ""}>
@@ -445,11 +453,27 @@ export async function renderPdv(container) {
     tbody.querySelectorAll(".pdv-var-select").forEach((sel) =>
       sel.addEventListener("change", (e) => {
         selectedVariants[Number(sel.dataset.pid)] = Number(e.target.value);
+        const product = products.find((p) => p.id === Number(sel.dataset.pid));
+        const maxStock = product?.variants.find((v) => v.id === Number(e.target.value))?.estoque || 1;
+        const input = tbody.querySelector(`.pdv-qty-input[data-pid="${sel.dataset.pid}"]`);
+        if (input) {
+          input.max = String(maxStock);
+          input.value = String(Math.min(maxStock, Number(input.value) || 1));
+          itemQuantities[Number(sel.dataset.pid)] = Number(input.value);
+        }
       })
     );
     tbody.querySelectorAll(".pdv-qty-input").forEach((inp) =>
       inp.addEventListener("input", (e) => {
         itemQuantities[Number(inp.dataset.pid)] = Math.max(1, parseInt(e.target.value || "1", 10));
+      })
+    );
+    tbody.querySelectorAll(".pdv-qty-step").forEach((button) =>
+      button.addEventListener("click", () => {
+        const input = tbody.querySelector(`.pdv-qty-input[data-pid="${button.dataset.pid}"]`);
+        const next = Math.max(1, Math.min(Number(input.max), (Number(input.value) || 1) + Number(button.dataset.step)));
+        input.value = String(next);
+        itemQuantities[Number(button.dataset.pid)] = next;
       })
     );
     tbody.querySelectorAll(".pdv-add-btn").forEach((btn) =>
@@ -560,8 +584,8 @@ export async function renderPdv(container) {
           <div class="form-group">
             <input id="pdv-search" type="text" value="${escapeHtml(search)}" placeholder="Buscar produto por código ou descrição..." />
           </div>
-          <div class="table-wrap" style="max-height:540px;overflow-y:auto;">
-            <table>
+          <div class="table-wrap pdv-catalog-wrap" style="max-height:540px;overflow-y:auto;">
+            <table class="pdv-catalog-table">
               <thead>
                 <tr>
                   <th>Código</th>

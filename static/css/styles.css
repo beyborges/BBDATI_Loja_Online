@@ -481,6 +481,37 @@ input:focus, select:focus, textarea:focus {
   overflow-x: auto;
 }
 
+.pdv-qty-control {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.pdv-qty-input {
+  width: 48px !important;
+  min-width: 48px;
+  padding: 4px !important;
+  text-align: center;
+  appearance: textfield;
+}
+.pdv-qty-input::-webkit-inner-spin-button,
+.pdv-qty-input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+
+.pdv-qty-steps { display: flex; flex-direction: column; gap: 2px; }
+.pdv-qty-step {
+  min-width: 32px;
+  min-height: 30px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--surface-alt);
+  color: var(--primary);
+  font-size: 11px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.pdv-qty-step:disabled { opacity: 0.45; cursor: not-allowed; }
+
 table {
   width: 100%;
   border-collapse: collapse;
@@ -815,6 +846,35 @@ tr:hover td {
   .card-header { flex-wrap: wrap; }
   .kpi-grid { grid-template-columns: 1fr; }
   .dashboard-actions { flex-wrap: wrap; }
+  .pdv-catalog-table,
+  #pdv-search-tbody { display: block; width: 100%; }
+  .pdv-catalog-wrap { max-height: none !important; overflow: visible !important; }
+  .pdv-catalog-table thead { display: none; }
+  #pdv-search-tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+    padding: 14px;
+    margin-bottom: 10px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  #pdv-search-tbody td { display: block; padding: 0; border: 0; }
+  #pdv-search-tbody td:nth-child(1),
+  #pdv-search-tbody td:nth-child(2),
+  #pdv-search-tbody td:nth-child(5) { grid-column: 1 / -1; }
+  #pdv-search-tbody td:nth-child(3) { align-self: center; }
+  #pdv-search-tbody td:nth-child(5) { width: auto !important; text-align: left !important; }
+  #pdv-search-tbody td:nth-child(5) .pdv-add-btn { width: 100%; min-height: 44px; }
+  .payment-modal-backdrop {
+    align-items: flex-start;
+    padding: 12px 12px calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+  .payment-modal-box { max-height: 100%; }
+  .payment-modal-box .modal-head { padding: 12px 14px; }
+  .payment-modal-box .modal-body { padding: 14px; }
+  .payment-modal-box .modal-foot { padding: 12px 14px; }
+  .payment-modal-box .modal-foot .btn { min-height: 44px; }
 }
 
 @media print {
