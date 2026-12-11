@@ -1,6 +1,10 @@
 // API client & shared formatting helpers
 
 export async function apiFetch(path, options = {}) {
+  if (window.__MODAFISCAL_DEMO__) {
+    const { demoApiFetch } = await import("./demo-api.js");
+    return demoApiFetch(path, options);
+  }
   const headers = {
     ...(options.body ? { "Content-Type": "application/json" } : {}),
     ...(options.headers || {}),

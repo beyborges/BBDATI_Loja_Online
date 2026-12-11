@@ -1,0 +1,158 @@
+import { apiFetch, escapeHtml } from "./api.js?v=20261211";
+import { renderLogin } from "./views/login.js?v=20261211";
+import { renderDashboard } from "./views/dashboard.js?v=20261211";
+import { renderProducts } from "./views/products.js?v=20261211";
+import { renderPdv } from "./views/pdv.js?v=20261211";
+import { renderCash } from "./views/cash.js?v=20261211";
+import { renderSales } from "./views/sales.js?v=20261211";
+import { renderSettings } from "./views/settings.js?v=20261211";
+import { renderControl } from "./views/control.js?v=20261211";
+
+const ICONS = {
+  dashboard: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>`,
+  pdv: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>`,
+  caixa: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/><line x1="6" y1="15" x2="10" y2="15"/></svg>`,
+  products: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>`,
+  sales: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16l3-2 3 2 3-2 3 2 3-2V8z"/><line x1="8" y1="10" x2="16" y2="10"/><line x1="8" y1="14" x2="13" y2="14"/></svg>`,
+  settings: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>`,
+  controle: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
+};
+
+const NAV_ITEMS = [
+  { id: "dashboard", label: "Dashboard Master", title: "Dashboard Executiva & Previsão Fiscal" },
+  { id: "pdv", label: "PDV / Vender Roupas", title: "Frente de Caixa — Vendas" },
+  { id: "caixa", label: "Caixa", title: "Movimentações do Caixa & Fechamento" },
+  { id: "products", label: "Cadastro de Produtos", title: "Cadastro de Roupas, Grade & Parâmetros SEFAZ" },
+  { id: "sales", label: "Vendas & Prévias", title: "Histórico de Vendas e Prévias Fiscais" },
+  { id: "settings", label: "Emitente & Regime", title: "Emitente Fiscal, CSC SP & NT 2025.002" },
+  { id: "controle", label: "Controle", title: "Controle de Usuários, Senhas & Permissões" },
+];
+
+let currentUser = null;
+let currentRoute = "dashboard";
+
+const appEl = document.getElementById("app");
+
+function getAllowedNavItems() {
+  if (!currentUser) return [];
+  if (currentUser.username === "master" && currentUser.role === "master") return NAV_ITEMS;
+  const allowed = new Set(currentUser.permissions || ["pdv"]);
+  return NAV_ITEMS.filter((item) => allowed.has(item.id));
+}
+
+function ensureAllowedRoute() {
+  const allowedItems = getAllowedNavItems();
+  if (!allowedItems.some((i) => i.id === currentRoute)) {
+    currentRoute = allowedItems[0]?.id || "pdv";
+  }
+}
+
+async function bootstrap() {
+  try {
+    currentUser = await apiFetch("/api/auth/me");
+    ensureAllowedRoute();
+    renderShell();
+  } catch {
+    showLoginScreen();
+  }
+}
+
+function showLoginScreen() {
+  currentUser = null;
+  renderLogin(appEl, (user) => {
+    currentUser = user;
+    currentRoute = "dashboard";
+    ensureAllowedRoute();
+    renderShell();
+  });
+}
+
+function navigate(route) {
+  currentRoute = route;
+  ensureAllowedRoute();
+  renderShell();
+}
+
+function renderShell() {
+  ensureAllowedRoute();
+  const visibleNav = getAllowedNavItems();
+  const activeMeta = visibleNav.find((n) => n.id === currentRoute) || visibleNav[0] || NAV_ITEMS[0];
+
+  appEl.innerHTML = `
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="sidebar-brand">
+          <div class="brand-mark">MF</div>
+          <div>
+            <div class="title">ModaFiscal ERP</div>
+            <div class="subtitle">Vestuário &amp; SEFAZ SP</div>
+          </div>
+        </div>
+
+        <nav class="nav-list">
+          ${visibleNav
+            .map(
+              (n) => `
+            <button class="nav-item ${n.id === currentRoute ? "active" : ""}" data-route="${n.id}">
+              <span style="display:inline-flex;align-items:center;opacity:0.9;">${ICONS[n.id] || ""}</span>
+              <span>${escapeHtml(n.label)}</span>
+            </button>`
+            )
+            .join("")}
+        </nav>
+
+        <div class="sidebar-footer">
+          <div class="user-chip">
+            <div class="user-avatar">${escapeHtml((currentUser?.username || "M")[0].toUpperCase())}</div>
+            <div>
+              <div style="font-weight:700;font-size:13px;color:#fff;">${escapeHtml(currentUser?.username || "master")}</div>
+              <div style="font-size:11px;color:#94a3b8;">Perfil: ${escapeHtml(currentUser?.role || "master")}</div>
+            </div>
+          </div>
+          <button id="logout-btn" class="btn btn-outline btn-sm" style="background:transparent;color:#cbd5e1;border-color:#334155;">
+            Sair do Sistema
+          </button>
+        </div>
+      </aside>
+
+      <div class="main-area">
+        <header class="topbar">
+          <h1>${escapeHtml(activeMeta.title)}</h1>
+          <div class="topbar-meta">
+            <span class="badge badge-success">SEFAZ SP • NFC-e 65 / NF-e 55</span>
+            <span class="badge badge-primary">NT 2025.002 IBS/CBS</span>
+          </div>
+        </header>
+        <main id="view-content" class="content"></main>
+      </div>
+    </div>
+  `;
+
+  appEl.querySelectorAll(".nav-item").forEach((b) =>
+    b.addEventListener("click", () => navigate(b.dataset.route))
+  );
+
+  appEl.querySelector("#logout-btn").addEventListener("click", async () => {
+    try {
+      await apiFetch("/api/auth/logout", { method: "POST" });
+    } catch {
+      // ignore
+    }
+    showLoginScreen();
+  });
+
+  const viewEl = appEl.querySelector("#view-content");
+  if (currentRoute === "dashboard") renderDashboard(viewEl, navigate);
+  else if (currentRoute === "pdv") renderPdv(viewEl);
+  else if (currentRoute === "caixa") renderCash(viewEl);
+  else if (currentRoute === "products") renderProducts(viewEl);
+  else if (currentRoute === "sales") renderSales(viewEl);
+  else if (currentRoute === "settings") renderSettings(viewEl);
+  else if (currentRoute === "controle") renderControl(viewEl, currentUser);
+}
+
+window.addEventListener("modafiscal:unauthorized", () => {
+  showLoginScreen();
+});
+
+bootstrap();

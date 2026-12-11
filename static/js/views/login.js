@@ -50,7 +50,9 @@ export function renderLogin(container, onSuccess) {
           </button>
 
           <div class="alert alert-info" style="margin-top: 18px; margin-bottom: 0;">
-            A senha inicial do usuário master é exibida somente no terminal ao iniciar o servidor pela primeira vez.
+            ${window.__MODAFISCAL_DEMO__
+              ? "Demonstração online: usuário master, senha Demo@2026. Os dados ficam somente neste navegador."
+              : "A senha inicial do usuário master é exibida somente no terminal ao iniciar o servidor pela primeira vez."}
           </div>
         </form>
       </div>

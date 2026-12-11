@@ -25,6 +25,11 @@ function triggerBlobDownload(blob, filename) {
 }
 
 export async function downloadSalePdf(saleId) {
+  if (window.__MODAFISCAL_DEMO__) {
+    await openFiscalDocumentModal(saleId);
+    showToast("Use Imprimir Prévia e escolha Salvar como PDF no navegador.", "info");
+    return;
+  }
   try {
     const sale = await apiFetch(`/api/sales/${saleId}`);
     const { blob, filename } = await fetchSalePdfFile(sale);
@@ -66,6 +71,10 @@ function buildWhatsAppMessage(sale) {
 }
 
 export async function openWhatsAppSendModal(saleId) {
+  if (window.__MODAFISCAL_DEMO__) {
+    showToast("O envio por WhatsApp não está disponível na demonstração pública.", "info");
+    return;
+  }
   const modalRoot = document.getElementById("modal-root");
   modalRoot.innerHTML = `
     <div class="modal-backdrop">
@@ -277,6 +286,12 @@ function renderModal(modalRoot, sale) {
         draw();
       })
     );
+    modalRoot.querySelector("#doc-dl-xml").addEventListener("click", async (event) => {
+      if (!window.__MODAFISCAL_DEMO__) return;
+      event.preventDefault();
+      const xml = await apiFetch(`/api/sales/${sale.id}/xml`);
+      triggerBlobDownload(new Blob([xml], { type: "application/xml" }), `Previa_${sale.chave_acesso}.xml`);
+    });
     modalRoot.querySelector("#doc-dl-pdf").addEventListener("click", () => downloadSalePdf(sale.id));
     modalRoot.querySelector("#doc-whatsapp").addEventListener("click", () => openWhatsAppSendModal(sale.id));
     modalRoot.querySelector("#doc-print").addEventListener("click", () => window.print());

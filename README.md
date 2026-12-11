@@ -24,6 +24,14 @@ O teste de certificado gera um arquivo PFX de teste. A aplicação valida certif
 
 ## Demonstração online
 
+### GitHub Pages (somente demonstração no navegador)
+
+Acesse [Loja Online — teste no navegador](https://beyborges.github.io/BBDATI_Loja_Online/) e use `master` / `Demo@2026`. Esta versão usa dados de exemplo. Cada visitante tem seu próprio banco de demonstração no armazenamento do navegador; alterações feitas em um computador não aparecem em outro. A autenticação da demonstração é local e não protege dados compartilhados. Não informe dados reais nem carregue certificados digitais.
+
+Para reconstruir os arquivos publicados em `docs/` após alterar a interface, execute `python scripts/build_pages_demo.py` e envie as alterações ao GitHub. O site usa a pasta `docs/` da branch `main` como origem do GitHub Pages.
+
+### Servidor de teste com backend
+
 O arquivo `render.yaml` configura um serviço web de teste no Render. Ao criar o Blueprint, informe `MODAFISCAL_MASTER_PASSWORD` com uma senha de pelo menos 12 caracteres. O banco de dados fica em `/tmp` e é **temporário**: vendas, usuários e configurações de teste desaparecem quando o serviço reinicia ou é implantado novamente. Não use essa implantação para dados reais nem para emissão fiscal.
 
 [Implantar este repositório no Render](https://render.com/deploy?repo=https://github.com/beyborges/BBDATI_Loja_Online)
