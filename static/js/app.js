@@ -1,12 +1,12 @@
-import { apiFetch, escapeHtml } from "./api.js?v=20261211";
-import { renderLogin } from "./views/login.js?v=20261211";
+import { apiFetch, escapeHtml } from "./api.js?v=20261211mobile2";
+import { renderLogin } from "./views/login.js?v=20261211mobile2";
 import { renderDashboard } from "./views/dashboard.js?v=20261211mobile1";
 import { renderProducts } from "./views/products.js?v=20261211";
 import { renderPdv } from "./views/pdv.js?v=20261211";
 import { renderCash } from "./views/cash.js?v=20261211";
 import { renderSales } from "./views/sales.js?v=20261211";
 import { renderSettings } from "./views/settings.js?v=20261211";
-import { renderControl } from "./views/control.js?v=20261211";
+import { renderControl } from "./views/control.js?v=20261211mobile2";
 
 const ICONS = {
   dashboard: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>`,

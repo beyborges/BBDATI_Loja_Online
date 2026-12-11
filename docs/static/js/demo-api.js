@@ -17,7 +17,14 @@ async function database() {
   if (!databasePromise) databasePromise = (async () => {
     try {
       const saved = JSON.parse(localStorage.getItem(DATA_KEY));
-      if (saved?.products && saved?.users && saved?.sales) return saved;
+      if (saved?.products && saved?.users && saved?.sales) {
+        const master = saved.users.find((user) => user.username === "master");
+        if (master?.password) {
+          delete master.password;
+          save(saved);
+        }
+        return saved;
+      }
     } catch { /* Seed the browser database. */ }
     const response = await fetch(new URL("../../demo-seed.json", import.meta.url));
     if (!response.ok) fail(503, "Não foi possível carregar os dados de demonstração.");
@@ -186,7 +193,8 @@ export async function demoApiFetch(path, options = {}) {
   const body = options.body ? JSON.parse(options.body) : {};
   if (route === "/api/auth/login" && method === "POST") {
     const user = db.users.find((candidate) => candidate.username === String(body.username || "").trim().toLowerCase() && candidate.active);
-    if (!user || String(body.password || "") !== (user.password || (user.username === "master" ? "Demo@2026" : ""))) {
+    const expectedPassword = user?.username === "master" ? "Demo@2026" : user?.password;
+    if (!user || String(body.password || "") !== expectedPassword) {
       fail(401, user?.username === "master"
         ? "Senha da demonstração inválida. Use Demo@2026; a senha do sistema local não funciona neste site."
         : "Usuário ou senha inválidos.");
@@ -290,7 +298,7 @@ export async function demoApiFetch(path, options = {}) {
     if (method === "DELETE") { if (target.username === "master" || target.id === user.id) fail(422, "Usuário protegido."); target.active = false; save(db); return { ok: true, message: "Usuário desativado." }; }
     if (body.role === "master" && target.username !== "master") fail(422, "Perfil master reservado.");
     Object.assign(target, { full_name: body.full_name || target.full_name, role: target.username === "master" ? "master" : body.role || target.role, active: target.username === "master" ? true : body.active ?? target.active, permissions: target.username === "master" ? MODULES : body.permissions || target.permissions });
-    if (body.password) target.password = body.password;
+    if (body.password && target.username !== "master") target.password = body.password;
     save(db); return safeUser(target);
   }
   fail(404, "Recurso indisponível na demonstração.");

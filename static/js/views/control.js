@@ -1,4 +1,4 @@
-import { apiFetch, escapeHtml, showToast } from "../api.js";
+import { apiFetch, escapeHtml, showToast } from "../api.js?v=20261211mobile2";
 
 const ROLE_PRESETS = {
   operador: ["pdv", "caixa"],
@@ -22,6 +22,7 @@ export async function renderControl(container, currentUser) {
   function openUserModal(existingUser = null) {
     const isEdit = Boolean(existingUser);
     const isRootMaster = existingUser?.username === "master";
+    const isDemoMaster = isRootMaster && window.__MODAFISCAL_DEMO__;
     let draftPerms = new Set(existingUser ? existingUser.permissions : ROLE_PRESETS.operador);
     let selectedRole = existingUser ? existingUser.role : "operador";
 
@@ -63,10 +64,10 @@ export async function renderControl(container, currentUser) {
                     </select>
                   </div>
                   <div class="form-group">
-                    <label for="u-pass">${isEdit ? "Nova Senha (vazio = manter)" : "Senha de Acesso *"}</label>
+                    <label for="u-pass">${isDemoMaster ? "Senha fixa da demonstração" : isEdit ? "Nova Senha (vazio = manter)" : "Senha de Acesso *"}</label>
                     <div style="display:flex;gap:6px;">
-                      <input id="u-pass" type="password" ${isEdit ? "" : "required"} minlength="4" placeholder="Mín. 4 caracteres" />
-                      <button type="button" id="u-toggle-pass" class="btn btn-outline btn-sm" title="Exibir ou ocultar senha" style="white-space:nowrap;">
+                      <input id="u-pass" type="password" ${isEdit ? "" : "required"} ${isDemoMaster ? "disabled" : ""} minlength="4" placeholder="${isDemoMaster ? "Demo@2026" : "Mín. 4 caracteres"}" />
+                      <button type="button" id="u-toggle-pass" class="btn btn-outline btn-sm" ${isDemoMaster ? "disabled" : ""} title="Exibir ou ocultar senha" style="white-space:nowrap;">
                         Exibir
                       </button>
                     </div>
