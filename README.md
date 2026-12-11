@@ -25,3 +25,7 @@ O teste de certificado gera um arquivo PFX de teste. A aplicação valida certif
 ## Demonstração online
 
 O arquivo `render.yaml` configura um serviço web de teste no Render. Ao criar o Blueprint, informe `MODAFISCAL_MASTER_PASSWORD` com uma senha de pelo menos 12 caracteres. O banco de dados fica em `/tmp` e é **temporário**: vendas, usuários e configurações de teste desaparecem quando o serviço reinicia ou é implantado novamente. Não use essa implantação para dados reais nem para emissão fiscal.
+
+[Implantar este repositório no Render](https://render.com/deploy?repo=https://github.com/beyborges/BBDATI_Loja_Online)
+
+Após entrar no Render, revise o serviço, defina `MODAFISCAL_MASTER_PASSWORD` e conclua **Deploy Blueprint**. O Render mostrará a URL pública com final `.onrender.com` quando o serviço estiver pronto.
