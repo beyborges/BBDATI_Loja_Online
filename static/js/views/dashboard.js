@@ -25,7 +25,7 @@ export async function renderDashboard(container, navigate) {
           UF: <strong>${escapeHtml(empresa.uf)}</strong> • Regime: <strong>${CRT_LABELS[empresa.crt] || ""}</strong>
           (${empresa.ambiente === 2 ? "Homologação / Previsão Fiscal" : "Produção SEFAZ"})
         </div>
-        <div style="display:flex;gap:8px;">
+        <div class="dashboard-actions" style="display:flex;gap:8px;">
           <button class="btn btn-primary btn-sm" id="dash-go-pdv">+ Nova Venda / Cupom</button>
           <button class="btn btn-outline btn-sm" id="dash-go-prod">+ Cadastrar Roupa</button>
         </div>

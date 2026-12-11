@@ -1,6 +1,6 @@
 import { apiFetch, escapeHtml } from "./api.js?v=20261211";
 import { renderLogin } from "./views/login.js?v=20261211";
-import { renderDashboard } from "./views/dashboard.js?v=20261211";
+import { renderDashboard } from "./views/dashboard.js?v=20261211mobile1";
 import { renderProducts } from "./views/products.js?v=20261211";
 import { renderPdv } from "./views/pdv.js?v=20261211";
 import { renderCash } from "./views/cash.js?v=20261211";
@@ -32,6 +32,21 @@ let currentUser = null;
 let currentRoute = "dashboard";
 
 const appEl = document.getElementById("app");
+const mobileNav = window.matchMedia("(max-width: 768px)");
+
+function setMenuOpen(open) {
+  const shell = appEl.querySelector(".app-shell");
+  if (!shell) return;
+  const isOpen = mobileNav.matches && open;
+  shell.classList.toggle("menu-open", isOpen);
+  shell.querySelector("#menu-toggle").setAttribute("aria-expanded", String(isOpen));
+  shell.querySelector("#sidebar").inert = mobileNav.matches && !isOpen;
+}
+
+mobileNav.addEventListener("change", () => setMenuOpen(false));
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") setMenuOpen(false);
+});
 
 function getAllowedNavItems() {
   if (!currentUser) return [];
@@ -80,13 +95,15 @@ function renderShell() {
 
   appEl.innerHTML = `
     <div class="app-shell">
-      <aside class="sidebar">
+      <div class="menu-backdrop" id="menu-backdrop" aria-hidden="true"></div>
+      <aside class="sidebar" id="sidebar" aria-label="Menu principal">
         <div class="sidebar-brand">
           <div class="brand-mark">MF</div>
           <div>
             <div class="title">ModaFiscal ERP</div>
             <div class="subtitle">Vestuário &amp; SEFAZ SP</div>
           </div>
+          <button class="menu-close" id="menu-close" type="button" aria-label="Fechar menu">×</button>
         </div>
 
         <nav class="nav-list">
@@ -117,6 +134,9 @@ function renderShell() {
 
       <div class="main-area">
         <header class="topbar">
+          <button class="menu-toggle" id="menu-toggle" type="button" aria-controls="sidebar" aria-expanded="false">
+            <span aria-hidden="true">☰</span> Menu
+          </button>
           <h1>${escapeHtml(activeMeta.title)}</h1>
           <div class="topbar-meta">
             <span class="badge badge-success">SEFAZ SP • NFC-e 65 / NF-e 55</span>
@@ -131,6 +151,13 @@ function renderShell() {
   appEl.querySelectorAll(".nav-item").forEach((b) =>
     b.addEventListener("click", () => navigate(b.dataset.route))
   );
+  appEl.querySelector("#menu-toggle").addEventListener("click", () => setMenuOpen(true));
+  appEl.querySelector("#menu-close").addEventListener("click", () => {
+    setMenuOpen(false);
+    appEl.querySelector("#menu-toggle").focus();
+  });
+  appEl.querySelector("#menu-backdrop").addEventListener("click", () => setMenuOpen(false));
+  setMenuOpen(false);
 
   appEl.querySelector("#logout-btn").addEventListener("click", async () => {
     try {
