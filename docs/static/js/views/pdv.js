@@ -1,5 +1,5 @@
 import { apiFetch, brl, escapeHtml, matchesProductQuery, showToast } from "../api.js";
-import { openFiscalDocumentModal, openWhatsAppSendModal, transmitSaleToSefaz } from "./receipt_modal.js?v=20261211publish1";
+import { openFiscalDocumentModal, openWhatsAppSendModal, transmitSaleToSefaz } from "./receipt_modal.js?v=20261211server1";
 
 const PAYMENT_OPTIONS = [
   { code: "17", label: "PIX", desc: "Aprovação imediata" },

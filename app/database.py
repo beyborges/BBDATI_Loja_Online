@@ -290,7 +290,7 @@ def init_db() -> None:
         if "permissions_json" not in user_cols:
             conn.execute("ALTER TABLE users ADD COLUMN permissions_json TEXT DEFAULT ''")
         # Clear only legacy reversible storage. A DPAPI value must survive restarts.
-        conn.execute("UPDATE fiscal_config SET cert_password_enc = '' WHERE cert_password_enc != '' AND cert_password_enc NOT LIKE 'dpapi:%'")
+        conn.execute("UPDATE fiscal_config SET cert_password_enc = '' WHERE cert_password_enc != '' AND cert_password_enc NOT LIKE 'dpapi:%' AND cert_password_enc NOT LIKE 'fernet:%'")
         # Earlier versions created local protocol numbers and allowed a client-supplied
         # authorization status without a SEFAZ response. Correct existing preview rows.
         conn.execute("UPDATE sales SET protocolo = '' WHERE status = 'PREVISAO_EMITIDA'")

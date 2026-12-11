@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
@@ -243,10 +244,14 @@ def upload_fiscal_certificate(payload: dict = Body(...), _: dict = Depends(requi
         raise HTTPException(status_code=422, detail="Arquivo de certificado inválido ou corrompido.")
 
     certs_dir = DB_PATH.parent / "certs"
-    certs_dir.mkdir(parents=True, exist_ok=True)
+    certs_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if os.name != "nt":
+        certs_dir.chmod(0o700)
     target_path = certs_dir / f"a1_emitente{Path(filename).suffix.lower()}"
     tmp_path = certs_dir / f"tmp_validate{Path(filename).suffix.lower()}"
     tmp_path.write_bytes(raw_bytes)
+    if os.name != "nt":
+        tmp_path.chmod(0o600)
 
     try:
         cert_info = inspect_pfx_certificate(tmp_path, password)

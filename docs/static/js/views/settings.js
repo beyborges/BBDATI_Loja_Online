@@ -40,7 +40,7 @@ export async function renderSettings(container) {
         <div class="card-header">
           <div>
             <h3 class="card-title">Certificado Digital A1 (.pfx / .p12) para Emissão do Cupom</h3>
-            <div class="form-hint">Necessário para assinatura e transmissão oficial de NFC-e (65) / NF-e (55) em ambiente de Produção SEFAZ.</div>
+            <div class="form-hint">Necessário para assinatura e transmissão de NFC-e (65) / NF-e (55) à SEFAZ em homologação.</div>
           </div>
           <span class="badge ${hasCert ? "badge-success" : "badge-warn"}">
             ${hasCert ? "Certificado A1 Ativo" : "Sem Certificado"}
@@ -110,7 +110,7 @@ export async function renderSettings(container) {
       const out = box.querySelector("#sefaz-test-result");
       let certPass = "";
       if (!cfg.has_cert_password) {
-        certPass = prompt("Informe a senha do Certificado A1 para autenticar na SEFAZ (será protegida via DPAPI):") || "";
+        certPass = prompt("Informe a senha do Certificado A1 para autenticar na SEFAZ (será protegida neste servidor):") || "";
         if (!certPass) return;
       }
       btn.disabled = true;

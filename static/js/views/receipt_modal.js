@@ -1,4 +1,4 @@
-import { apiFetch, brl, escapeHtml, formatChave, formatCnpj, renderQrSvg, showToast } from "../api.js";
+import { apiFetch, apiUrl, brl, escapeHtml, formatChave, formatCnpj, renderQrSvg, showToast } from "../api.js";
 
 async function fetchSalePdfFile(sale) {
   if (window.__MODAFISCAL_DEMO__) {
@@ -7,7 +7,7 @@ async function fetchSalePdfFile(sale) {
     const filename = `Previa_Cupom_${String(sale.numero).padStart(6, "0")}.pdf`;
     return { blob, filename, file: new File([blob], filename, { type: "application/pdf" }) };
   }
-  const res = await fetch(`/api/sales/${sale.id}/pdf`, {
+  const res = await fetch(apiUrl(`/api/sales/${sale.id}/pdf`), {
     credentials: "same-origin",
   });
   if (!res.ok) {
@@ -303,7 +303,7 @@ function renderModal(modalRoot, sale) {
             </div>
           </div>
           <div class="modal-foot">
-            <a class="btn btn-outline" href="/api/sales/${sale.id}/xml" target="_blank" id="doc-dl-xml">Baixar XML</a>
+            <a class="btn btn-outline" href="${apiUrl(`/api/sales/${sale.id}/xml`)}" target="_blank" id="doc-dl-xml">Baixar XML</a>
             <button type="button" class="btn btn-outline" id="doc-dl-pdf">Baixar PDF</button>
             ${
               sale.status === "PREVISAO_EMITIDA"

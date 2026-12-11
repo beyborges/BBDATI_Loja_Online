@@ -1,6 +1,6 @@
 # ModaFiscal ERP
 
-Aplicação local de vendas e emissão fiscal para vestuário. As vendas começam como prévias; no Windows, com certificado A1 e dados fiscais configurados, o servidor assina o XML e pode transmiti-lo à SEFAZ. A NFC-e de homologação de SP foi validada com retorno cStat 100. A emissão em produção ainda exige validação própria antes do uso. A demonstração do GitHub Pages continua sendo apenas uma simulação no navegador.
+Aplicação de vendas e emissão fiscal para vestuário. As vendas começam como prévias; no Windows e no Linux, com certificado A1 e dados fiscais configurados, o servidor assina o XML e pode transmiti-lo à SEFAZ. A NFC-e de homologação de SP foi validada com retorno cStat 100 nas duas plataformas. A emissão em produção permanece bloqueada. A demonstração do GitHub Pages continua sendo apenas uma simulação no navegador.
 
 ## Executar
 
@@ -22,7 +22,13 @@ python -m unittest discover -s tests -v
 
 O teste de certificado gera um arquivo PFX de teste. A aplicação valida certificados com a biblioteca `cryptography`, inclusive em Linux.
 
-Para validar uma transmissão local, configure o emitente em ambiente **2 (homologação)**, instale o A1 em **Emitente & Regime** e execute **Testar Status SEFAZ**. O retorno `107` confirma o serviço disponível. Em seguida, transmita uma venda de teste e confira `cStat 100` e o protocolo. A senha do A1 é protegida por DPAPI no Windows e permanece salva após reiniciar. A autorização de homologação não tem valor fiscal.
+Para validar uma transmissão, configure o emitente em ambiente **2 (homologação)**, instale o A1 em **Emitente & Regime** e execute **Testar Status SEFAZ**. O retorno `107` confirma o serviço disponível. Em seguida, transmita uma venda de teste e confira `cStat 100` e o protocolo. A senha do A1 é protegida por DPAPI no Windows; no Linux, por uma chave Fernet privada e persistente em `data/certs/password.key` (ou junto ao caminho definido por `LOJA_DB_PATH`). Faça backup do banco, do PFX e dessa chave juntos. A autorização de homologação não tem valor fiscal.
+
+### Instalação de teste em servidor Linux
+
+A instalação de teste está disponível em [BBDATI Loja Online](https://www.bbdati.com.br/Loja_Online/), com API Python isolada atrás do Apache e banco persistente fora do diretório público. Para outra instalação, use um usuário de serviço dedicado, `LOJA_DB_PATH` em diretório privado com backup e senha inicial forte em `MODAFISCAL_MASTER_PASSWORD`. Inicie o Uvicorn em `127.0.0.1` e faça o proxy HTTPS de `/Loja_Online/` para a porta interna, removendo esse prefixo; `--root-path /Loja_Online` mantém os links da API corretos. Não exponha a porta do Uvicorn à internet.
+
+Se o Linux não reconhecer a cadeia TLS da SEFAZ-SP, obtenha o certificado público da [AC Raiz ICP-Brasil v10 no repositório oficial do ITI](https://www.gov.br/iti/pt-br/assuntos/repositorio/repositorio-ac-raiz) e configure `MODAFISCAL_SEFAZ_CA_BUNDLE` com o caminho PEM no servidor. A aplicação adiciona essa raiz à validação TLS padrão; não desative a verificação. O PFX, sua senha, o CSC, o banco e a chave Fernet ficam somente no servidor privado e nunca devem ser adicionados ao GitHub.
 
 ## Demonstração online
 

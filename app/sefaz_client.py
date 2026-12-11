@@ -8,11 +8,18 @@ import os
 import re
 import subprocess
 import tempfile
+import ssl
+import urllib.error
+import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
 from app.cert_manager import unprotect_cert_password
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
+from cryptography.hazmat.primitives.serialization.pkcs12 import load_key_and_certificates
 
 
 SEFAZ_ENDPOINTS: dict[str, dict[str, dict[int, str]]] = {
@@ -35,14 +42,91 @@ def _compact_sefaz_message(xml: str) -> str:
 
 
 def decode_cert_password(cert_password_enc: str, fallback_password: str = "") -> str:
-    """Decrypt DPAPI-stored certificate password or use provided fallback."""
+    """Decrypt the server-protected certificate password or use provided fallback."""
     if fallback_password:
         return fallback_password
-    if cert_password_enc and cert_password_enc.startswith("dpapi:"):
+    if cert_password_enc and cert_password_enc.startswith(("dpapi:", "fernet:")):
         return unprotect_cert_password(cert_password_enc)
-    if cert_password_enc:
-        return base64.b64decode(cert_password_enc.encode("ascii")).decode("utf-8")
     return ""
+
+
+def _load_a1(pfx_path: str, encrypted_password: str):
+    password = decode_cert_password(encrypted_password)
+    if not password:
+        raise ValueError("Senha do certificado A1 indisponível neste servidor.")
+    key, cert, chain = load_key_and_certificates(Path(pfx_path).read_bytes(), password.encode("utf-8"))
+    if not isinstance(key, rsa.RSAPrivateKey) or cert is None:
+        raise ValueError("O certificado A1 precisa conter uma chave privada RSA.")
+    return key, cert, chain or []
+
+
+def _linux_post_with_cert(url: str, soap_xml: str, pfx_path: str, encrypted_password: str) -> dict[str, Any]:
+    """Send SOAP 1.2 over verified TLS with the A1 client certificate."""
+    key, cert, chain = _load_a1(pfx_path, encrypted_password)
+    cert_pem = cert.public_bytes(serialization.Encoding.PEM)
+    cert_pem += b"".join(c.public_bytes(serialization.Encoding.PEM) for c in chain)
+    key_pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+    with tempfile.TemporaryDirectory(prefix="modafiscal_tls_") as tmp:
+        cert_file = Path(tmp) / "cert.pem"
+        key_file = Path(tmp) / "key.pem"
+        cert_file.write_bytes(cert_pem)
+        key_file.write_bytes(key_pem)
+        os.chmod(cert_file, 0o600)
+        os.chmod(key_file, 0o600)
+        context = ssl.create_default_context()
+        extra_ca_bundle = os.environ.get("MODAFISCAL_SEFAZ_CA_BUNDLE", "")
+        if extra_ca_bundle:
+            context.load_verify_locations(cafile=extra_ca_bundle)
+        context.load_cert_chain(str(cert_file), str(key_file))
+        request = urllib.request.Request(
+            url, data=soap_xml.encode("utf-8"),
+            headers={"Content-Type": "application/soap+xml; charset=utf-8"}, method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, context=context, timeout=25) as response:
+                return {"status_code": response.status, "body": response.read().decode("utf-8", errors="replace")}
+        except urllib.error.HTTPError as exc:
+            return {"status_code": exc.code, "body": exc.read().decode("utf-8", errors="replace")}
+
+
+def _linux_sign_xml(xml_str: str, pfx_path: str, encrypted_password: str, chave_acesso: str) -> str:
+    """Sign infNFe using the XMLDSig transforms required by NF-e 4.00."""
+    from lxml import etree
+
+    key, cert, _ = _load_a1(pfx_path, encrypted_password)
+    parser = etree.XMLParser(resolve_entities=False, no_network=True, remove_blank_text=False)
+    root = etree.fromstring(xml_str.encode("utf-8"), parser)
+    inf_nodes = root.xpath("//*[local-name()='infNFe' and @Id=$ref]", ref=f"NFe{chave_acesso}")
+    if len(inf_nodes) != 1:
+        raise ValueError("infNFe não corresponde à chave de acesso.")
+    inf_nfe = inf_nodes[0]
+    # Detach before C14N: libxml2 can otherwise emit spurious xmlns="" on
+    # descendants that inherit the NF-e default namespace from <NFe>.
+    canonical_inf = etree.fromstring(etree.tostring(inf_nfe))
+    digest = base64.b64encode(__import__("hashlib").sha1(etree.tostring(canonical_inf, method="c14n", exclusive=False, with_comments=False)).digest()).decode("ascii")
+    ds = "http://www.w3.org/2000/09/xmldsig#"
+    signature = etree.Element(f"{{{ds}}}Signature", nsmap={None: ds})
+    info = etree.SubElement(signature, f"{{{ds}}}SignedInfo")
+    etree.SubElement(info, f"{{{ds}}}CanonicalizationMethod", Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315")
+    etree.SubElement(info, f"{{{ds}}}SignatureMethod", Algorithm=f"{ds}rsa-sha1")
+    reference = etree.SubElement(info, f"{{{ds}}}Reference", URI=f"#NFe{chave_acesso}")
+    transforms = etree.SubElement(reference, f"{{{ds}}}Transforms")
+    etree.SubElement(transforms, f"{{{ds}}}Transform", Algorithm=f"{ds}enveloped-signature")
+    etree.SubElement(transforms, f"{{{ds}}}Transform", Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315")
+    etree.SubElement(reference, f"{{{ds}}}DigestMethod", Algorithm=f"{ds}sha1")
+    etree.SubElement(reference, f"{{{ds}}}DigestValue").text = digest
+    supplement = root.find("{http://www.portalfiscal.inf.br/nfe}infNFeSupl")
+    if supplement is not None:
+        root.insert(root.index(supplement) + 1, signature)
+    else:
+        root.append(signature)
+    canonical_info = etree.fromstring(etree.tostring(info))
+    signed_info = etree.tostring(canonical_info, method="c14n", exclusive=False, with_comments=False)
+    etree.SubElement(signature, f"{{{ds}}}SignatureValue").text = base64.b64encode(key.sign(signed_info, padding.PKCS1v15(), hashes.SHA1())).decode("ascii")
+    key_info = etree.SubElement(signature, f"{{{ds}}}KeyInfo")
+    x509_data = etree.SubElement(key_info, f"{{{ds}}}X509Data")
+    etree.SubElement(x509_data, f"{{{ds}}}X509Certificate").text = base64.b64encode(cert.public_bytes(serialization.Encoding.DER)).decode("ascii")
+    return etree.tostring(root, encoding="unicode")
 
 
 def _run_ps_with_cert(pfx_path: str, password: str, ps_body: str, extra_env: dict[str, str] | None = None) -> str:
@@ -127,6 +211,10 @@ try {
 $body = $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
 @{ status_code = [int]$resp.StatusCode; body = $body } | ConvertTo-Json -Compress
 """
+    if os.name != "nt":
+        res = _linux_post_with_cert(url, soap_xml, pfx_path, cert_password_enc)
+        return {"http_status": res["status_code"], "endpoint": url, **_parse_sefaz_xml_response(res["body"])}
+
     raw_out = _run_ps_with_cert(
         pfx_path,
         decode_cert_password(cert_password_enc),
@@ -144,6 +232,8 @@ $body = $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
 
 def sign_nfe_xml(xml_str: str, pfx_path: str, cert_password_enc: str, chave_acesso: str) -> str:
     """Sign <infNFe Id="NFe..."> inside an NFe/NFCe XML using XMLDSig RSA-SHA1 (SEFAZ 4.00)."""
+    if os.name != "nt":
+        return _linux_sign_xml(xml_str, pfx_path, cert_password_enc, chave_acesso)
     with tempfile.NamedTemporaryFile("w", suffix=".xml", encoding="utf-8", delete=False) as tmp_in:
         tmp_in.write(xml_str)
         in_path = tmp_in.name
@@ -236,6 +326,10 @@ def transmit_nfe_sefaz(
     </nfeDadosMsg>
   </soap12:Body>
 </soap12:Envelope>""")
+
+    if os.name != "nt":
+        res = _linux_post_with_cert(url, soap_xml, pfx_path, cert_password_enc)
+        return {"http_status": res["status_code"], "endpoint": url, "raw_response": res["body"], **_parse_sefaz_xml_response(res["body"])}
 
     with tempfile.NamedTemporaryFile("w", suffix=".xml", encoding="utf-8", delete=False) as tmp_soap:
         tmp_soap.write(soap_xml)

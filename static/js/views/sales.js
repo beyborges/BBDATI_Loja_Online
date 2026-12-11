@@ -1,5 +1,5 @@
-import { apiFetch, brl, escapeHtml, formatChave, showToast } from "../api.js";
-import { downloadSalePdf, openFiscalDocumentModal, openWhatsAppSendModal, transmitSaleToSefaz } from "./receipt_modal.js?v=20261211publish1";
+import { apiFetch, apiUrl, brl, escapeHtml, formatChave, showToast } from "../api.js";
+import { downloadSalePdf, openFiscalDocumentModal, openWhatsAppSendModal, transmitSaleToSefaz } from "./receipt_modal.js?v=20261211server1";
 
 export async function renderSales(container) {
   container.innerHTML = `<div class="card">Carregando histórico de cupons e notas fiscais...</div>`;
@@ -90,7 +90,7 @@ export async function renderSales(container) {
                               : ""
                           }
                           <button class="btn btn-emerald btn-sm sale-whatsapp" data-id="${s.id}">Enviar WhatsApp</button>
-                          <a class="btn btn-outline btn-sm" href="/api/sales/${s.id}/xml" target="_blank">XML</a>
+                          <a class="btn btn-outline btn-sm" href="${apiUrl(`/api/sales/${s.id}/xml`)}" target="_blank">XML</a>
                           ${
                             s.status !== "CANCELADA"
                               ? `<button class="btn btn-outline btn-sm sale-cancel" data-id="${s.id}" style="color:var(--danger);">Cancelar</button>`

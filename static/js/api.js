@@ -1,5 +1,10 @@
 // API client & shared formatting helpers
 
+export function apiUrl(path) {
+  const base = new URL(".", document.baseURI).pathname;
+  return `${base}${String(path).replace(/^\//, "")}`;
+}
+
 export async function apiFetch(path, options = {}) {
   if (window.__MODAFISCAL_DEMO__) {
     const { demoApiFetch } = await import("./demo-api.js?v=20261211mobile2");
@@ -10,7 +15,7 @@ export async function apiFetch(path, options = {}) {
     ...(options.headers || {}),
   };
 
-  const res = await fetch(path, {
+  const res = await fetch(apiUrl(path), {
     ...options,
     headers,
     credentials: "same-origin",

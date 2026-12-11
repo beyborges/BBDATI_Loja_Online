@@ -1,11 +1,11 @@
-import { apiFetch, escapeHtml } from "./api.js?v=20261211mobile2";
-import { renderLogin } from "./views/login.js?v=20261211mobile2";
-import { renderDashboard } from "./views/dashboard.js?v=20261211publish1";
+import { apiFetch, escapeHtml } from "./api.js?v=20261211server1";
+import { renderLogin } from "./views/login.js?v=20261211server1";
+import { renderDashboard } from "./views/dashboard.js?v=20261211server1";
 import { renderProducts } from "./views/products.js?v=20261211";
-import { renderPdv } from "./views/pdv.js?v=20261211publish1";
+import { renderPdv } from "./views/pdv.js?v=20261211server1";
 import { renderCash } from "./views/cash.js?v=20261211";
-import { renderSales } from "./views/sales.js?v=20261211publish1";
-import { renderSettings } from "./views/settings.js?v=20261211publish1";
+import { renderSales } from "./views/sales.js?v=20261211server1";
+import { renderSettings } from "./views/settings.js?v=20261211server1";
 import { renderControl } from "./views/control.js?v=20261211mobile2";
 
 const ICONS = {

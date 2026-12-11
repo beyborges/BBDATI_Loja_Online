@@ -497,9 +497,17 @@ $cert = $req.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-1), [DateTimeOffset
             self._req("PUT", "/api/fiscal/config", {**config, "ambiente": 2}, headers)
 
     def test_07b_homolog_qrcode_dpapi_and_xmldsig_signature(self):
+        import base64
+        import hashlib
+        from datetime import datetime, timedelta, timezone
+        from cryptography import x509
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import padding, rsa
+        from cryptography.hazmat.primitives.serialization.pkcs12 import serialize_key_and_certificates
+        from lxml import etree
         from app.cert_manager import protect_cert_password, unprotect_cert_password
         from app.fiscal import generate_nfce_qrcode_url
-        from app.sefaz_client import sign_nfe_xml
+        from app.sefaz_client import sign_nfe_xml, _linux_sign_xml
 
         headers = self._login_master()
 
@@ -515,17 +523,16 @@ $cert = $req.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-1), [DateTimeOffset
             self.assertTrue(enc.startswith("dpapi:"))
             self.assertEqual(unprotect_cert_password(enc), "Cert@2026")
 
-        # Verify XMLDSig signing against a real PFX certificate
+        # Verify XMLDSig signing with a generated test certificate on both platforms.
         pfx_path = Path(self.tmp_dir.name) / "sign_test.pfx"
-        ps_gen = """
-$ErrorActionPreference = 'Stop'
-$rsa = [System.Security.Cryptography.RSA]::Create(2048)
-$req = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=SIGN TEST A1', $rsa, [System.Security.Cryptography.HashAlgorithmName]::SHA256, [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
-$cert = $req.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-1), [DateTimeOffset]::Now.AddYears(1))
-[System.IO.File]::WriteAllBytes($env:MODAFISCAL_TEST_PFX, $cert.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Pfx, 'Cert@2026'))
-"""
-        proc = subprocess.run(["powershell", "-NoProfile", "-Command", ps_gen], env={**os.environ, "MODAFISCAL_TEST_PFX": str(pfx_path)}, capture_output=True, text=True, timeout=20)
-        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "SIGN TEST A1")])
+        now = datetime.now(timezone.utc)
+        cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
+                .public_key(key.public_key()).serial_number(x509.random_serial_number())
+                .not_valid_before(now - timedelta(days=1)).not_valid_after(now + timedelta(days=365))
+                .sign(key, hashes.SHA256()))
+        pfx_path.write_bytes(serialize_key_and_certificates(b"sign-test", key, cert, None, serialization.BestAvailableEncryption(b"Cert@2026")))
 
         _, sales = self._req("GET", "/api/sales?modelo=65", headers=headers)
         sale_id = sales[0]["id"]
@@ -538,6 +545,23 @@ $cert = $req.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-1), [DateTimeOffset
         self.assertIn("<DigestValue>", signed)
         self.assertIn("<SignatureValue>", signed)
         ET.fromstring(signed)
+        portable = _linux_sign_xml(raw_xml, str(pfx_path), protect_cert_password("Cert@2026"), sale["chave_acesso"])
+        root = etree.fromstring(portable.encode("utf-8"))
+        ns = {"ds": "http://www.w3.org/2000/09/xmldsig#"}
+        info = root.find("ds:Signature/ds:SignedInfo", ns)
+        self.assertIsNotNone(info)
+        signed_value = root.findtext("ds:Signature/ds:SignatureValue", namespaces=ns)
+        detached_info = etree.fromstring(etree.tostring(info))
+        key.public_key().verify(base64.b64decode(signed_value), etree.tostring(detached_info, method="c14n"), padding.PKCS1v15(), hashes.SHA1())
+        inf = root.xpath("//*[local-name()='infNFe']")[0]
+        detached_inf = etree.fromstring(etree.tostring(inf))
+        digest = base64.b64encode(hashlib.sha1(etree.tostring(detached_inf, method="c14n")).digest()).decode("ascii")
+        self.assertEqual(root.findtext("ds:Signature/ds:SignedInfo/ds:Reference/ds:DigestValue", namespaces=ns), digest)
+        if os.name == "nt":
+            windows_root = etree.fromstring(signed.encode("utf-8"))
+            self.assertEqual(
+                windows_root.findtext("ds:Signature/ds:SignedInfo/ds:Reference/ds:DigestValue", namespaces=ns), digest,
+            )
 
     def test_08_local_master_reset_revokes_existing_sessions(self):
         old_headers = self._login_master()
