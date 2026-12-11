@@ -1,5 +1,5 @@
 import { apiFetch, brl, escapeHtml, formatChave, showToast } from "../api.js";
-import { downloadSalePdf, openFiscalDocumentModal, openWhatsAppSendModal } from "./receipt_modal.js?v=20261211share1";
+import { downloadSalePdf, openFiscalDocumentModal, openWhatsAppSendModal, transmitSaleToSefaz } from "./receipt_modal.js?v=20261211publish1";
 
 export async function renderSales(container) {
   container.innerHTML = `<div class="card">Carregando histórico de cupons e notas fiscais...</div>`;
@@ -76,14 +76,19 @@ export async function renderSales(container) {
                       <td style="font-weight:700;">${brl(s.total)}</td>
                       <td class="mono" style="font-size:11.5px;">${brl(s.total_ibs + s.total_cbs)}</td>
                       <td>
-                        <span class="badge ${s.status === "CANCELADA" ? "badge-danger" : "badge-success"}">
-                          ${s.status === "CANCELADA" ? "Cancelada" : "Emitida"}
+                        <span class="badge ${s.status === "CANCELADA" ? "badge-danger" : s.status.startsWith("AUTORIZADA") ? "badge-success" : "badge-warn"}">
+                          ${s.status === "CANCELADA" ? "Cancelada" : s.status.startsWith("AUTORIZADA") ? "Autorizada SEFAZ" : "Prévia"}
                         </span>
                       </td>
                       <td>
                         <div style="display:flex;gap:6px;flex-wrap:wrap;">
                           <button class="btn btn-outline btn-sm sale-view" data-id="${s.id}">DANFE / XML</button>
                           <button class="btn btn-outline btn-sm sale-pdf" data-id="${s.id}">PDF</button>
+                          ${
+                            s.status === "PREVISAO_EMITIDA"
+                              ? `<button class="btn btn-primary btn-sm sale-transmit" data-id="${s.id}">Transmitir SEFAZ</button>`
+                              : ""
+                          }
                           <button class="btn btn-emerald btn-sm sale-whatsapp" data-id="${s.id}">Enviar WhatsApp</button>
                           <a class="btn btn-outline btn-sm" href="/api/sales/${s.id}/xml" target="_blank">XML</a>
                           ${
@@ -119,6 +124,14 @@ export async function renderSales(container) {
     );
     container.querySelectorAll(".sale-pdf").forEach((b) =>
       b.addEventListener("click", () => downloadSalePdf(Number(b.dataset.id)))
+    );
+    container.querySelectorAll(".sale-transmit").forEach((b) =>
+      b.addEventListener("click", () =>
+        transmitSaleToSefaz(Number(b.dataset.id), async () => {
+          await loadSales();
+          draw();
+        })
+      )
     );
     container.querySelectorAll(".sale-whatsapp").forEach((b) =>
       b.addEventListener("click", () => openWhatsAppSendModal(Number(b.dataset.id)))

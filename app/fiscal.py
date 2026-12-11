@@ -325,15 +325,21 @@ def generate_nfce_qrcode_url(
     csc_token: str,
     uf: str = "SP",
 ) -> str:
-    """Build NFC-e QR Code v2 URL with SHA-1 hash using CSC."""
+    """Build SP online QR Code v3, or legacy v2 with CSC for other UFs."""
+    if uf.upper() == "SP":
+        base_url = (
+            "https://www.homologacao.nfce.fazenda.sp.gov.br/qrcode"
+            if int(ambiente) == 2
+            else "https://www.nfce.fazenda.sp.gov.br/qrcode"
+        )
+        return f"{base_url}?p={chave_acesso}|3|{int(ambiente)}"
+
     versao_qr = "2"
     csc_id_num = str(int(only_digits(csc_id) or "1"))
     payload_base = f"{chave_acesso}|{versao_qr}|{ambiente}|{csc_id_num}"
     hash_qr = hashlib.sha1((payload_base + csc_token).encode("utf-8")).hexdigest().upper()
-    if uf.upper() == "SP":
-        base_url = "https://www.nfce.fazenda.sp.gov.br/qrcode"
-    else:
-        base_url = f"https://www.nfce.fazenda.{uf.lower()}.gov.br/qrcode"
+    prefix = "homologacao." if int(ambiente) == 2 else ""
+    base_url = f"https://www.{prefix}nfce.fazenda.{uf.lower()}.gov.br/qrcode"
     return f"{base_url}?p={payload_base}|{hash_qr}"
 
 

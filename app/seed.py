@@ -21,19 +21,16 @@ from app.xml_builder import build_nfe_xml
 def seed_database() -> None:
     """Populate initial Master user, fiscal configuration, clothing catalog, and sample sales if empty."""
     with db_session() as conn:
-        # Rotate the legacy public password once; never expose a bootstrap password in the UI.
+        # 1. Master user (only seeded when missing; never overwrites an existing master password on restart)
         existing_master = conn.execute(
             "SELECT id, permissions_json, password_hash FROM users WHERE username = ?", ("master",)
         ).fetchone()
         all_perms_json = json.dumps(ALL_MODULES)
-        needs_password = not existing_master or verify_password("Master@0102", existing_master["password_hash"])
-        if needs_password:
-            password = os.environ.get("MODAFISCAL_MASTER_PASSWORD") or secrets.token_urlsafe(24)
+        if not existing_master:
+            configured_password = os.environ.get("MODAFISCAL_MASTER_PASSWORD")
+            password = configured_password or secrets.token_urlsafe(24)
             if len(password) < 12:
                 raise ValueError("MODAFISCAL_MASTER_PASSWORD deve ter pelo menos 12 caracteres.")
-            if not os.environ.get("MODAFISCAL_MASTER_PASSWORD"):
-                print(f"[ModaFiscal] Senha inicial do usuário master: {password}", flush=True)
-        if not existing_master:
             conn.execute(
                 """
                 INSERT INTO users (username, full_name, role, password_hash, permissions_json, active)
@@ -41,9 +38,8 @@ def seed_database() -> None:
                 """,
                 ("master", "Master do Sistema", "master", hash_password(password), all_perms_json),
             )
-        elif needs_password:
-            conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(password), existing_master["id"]))
-            conn.execute("DELETE FROM sessions WHERE user_id = ?", (existing_master["id"],))
+            if not configured_password:
+                print(f"[ModaFiscal] Senha inicial do usuário master: {password}")
         if existing_master and not existing_master["permissions_json"]:
             conn.execute(
                 "UPDATE users SET permissions_json = ? WHERE id = ?",

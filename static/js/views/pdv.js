@@ -1,5 +1,5 @@
 import { apiFetch, brl, escapeHtml, matchesProductQuery, showToast } from "../api.js";
-import { openFiscalDocumentModal, openWhatsAppSendModal } from "./receipt_modal.js?v=20261211share1";
+import { openFiscalDocumentModal, openWhatsAppSendModal, transmitSaleToSefaz } from "./receipt_modal.js?v=20261211publish1";
 
 const PAYMENT_OPTIONS = [
   { code: "17", label: "PIX", desc: "Aprovação imediata" },
@@ -133,6 +133,11 @@ export async function renderPdv(container) {
               </div>
             </div>
             <div class="modal-foot">
+              ${
+                sale.status === "PREVISAO_EMITIDA"
+                  ? `<button type="button" class="btn btn-primary" id="pv-transmit">Transmitir SEFAZ</button>`
+                  : ""
+              }
               <button type="button" class="btn btn-outline" id="pv-cupom">Ver Cupom / XML</button>
               <button type="button" class="btn btn-emerald" id="pv-wa">Enviar WhatsApp (PDF)</button>
             </div>
@@ -145,6 +150,13 @@ export async function renderPdv(container) {
       modalRoot.querySelector("#pdv-view-backdrop").addEventListener("click", (e) => {
         if (e.target.id === "pdv-view-backdrop") close();
       });
+      modalRoot.querySelector("#pv-transmit")?.addEventListener("click", () =>
+        transmitSaleToSefaz(sale.id, async () => {
+          await loadTodaySales();
+          draw();
+          openSaleItemsModal(sale.id);
+        })
+      );
       modalRoot.querySelector("#pv-cupom").addEventListener("click", () => openFiscalDocumentModal(sale.id));
       modalRoot.querySelector("#pv-wa").addEventListener("click", () => openWhatsAppSendModal(sale.id));
     } catch (err) {
@@ -291,13 +303,28 @@ export async function renderPdv(container) {
             }),
           });
 
+          let sefazMsg = "";
+          if (config?.has_certificate && config?.has_cert_password) {
+            try {
+              const tx = await apiFetch(`/api/sales/${sale.id}/transmit`, {
+                method: "POST",
+                body: JSON.stringify({}),
+              });
+              sefazMsg = tx.authorized
+                ? ` • Autorizada SEFAZ (Prot. ${tx.nProt || "-"})`
+                : ` • SEFAZ cStat ${tx.cStat}: ${tx.xMotivo}`;
+            } catch (txErr) {
+              sefazMsg = ` • Prévia salva (SEFAZ: ${txErr.message})`;
+            }
+          }
+
           close();
           cart = [];
           search = "";
           mode = "list";
           await Promise.all([loadTodaySales(), loadProductsAndConfig()]);
           draw();
-          showToast(`Venda #${String(sale.numero).padStart(6, "0")} finalizada com sucesso!`, "success");
+          showToast(`Venda #${String(sale.numero).padStart(6, "0")} finalizada!${sefazMsg}`, "success");
           await openWhatsAppSendModal(sale.id);
         } catch (err) {
           showToast(err.message, "error");
@@ -324,7 +351,7 @@ export async function renderPdv(container) {
           </div>
         </div>
         <button id="pdv-new-sale-btn" type="button" class="btn btn-primary"
-          style="padding:12px 24px;font-size:15px;border-radius:10px;background:linear-gradient(135deg,#4f46e5,#2563eb);box-shadow:0 6px 18px rgba(79,70,229,0.28);">
+          style="padding:12px 24px;font-size:15px;border-radius:10px;background:linear-gradient(135deg,#ff9800,#d9411e);box-shadow:0 6px 18px rgba(217,65,30,0.28);">
           + Nova Venda
         </button>
       </div>
@@ -352,7 +379,9 @@ export async function renderPdv(container) {
                         ${
                           s.status === "CANCELADA"
                             ? `<span class="badge badge-danger" style="margin-left:6px;">Cancelada</span>`
-                            : ""
+                            : s.status.startsWith("AUTORIZADA")
+                            ? `<span class="badge badge-success" style="margin-left:6px;">Autorizada SEFAZ</span>`
+                            : `<span class="badge badge-warn" style="margin-left:6px;">Prévia</span>`
                         }
                         <div class="form-hint">${escapeHtml((s.created_at || "").slice(11, 16))}</div>
                       </td>

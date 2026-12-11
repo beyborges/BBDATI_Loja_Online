@@ -1,7 +1,11 @@
-"""Portable PKCS#12 certificate inspection for fiscal preview settings."""
+"""Portable PKCS#12 certificate inspection and Windows DPAPI password protection."""
 
 from __future__ import annotations
 
+import base64
+import ctypes
+from ctypes import wintypes
+import os
 from pathlib import Path
 from typing import Any
 
@@ -25,3 +29,45 @@ def inspect_pfx_certificate(pfx_path: Path, password: str) -> dict[str, Any]:
         "valid_until": cert.not_valid_after.strftime("%Y-%m-%d %H:%M:%S"),
         "has_private_key": True,
     }
+
+
+class _DATA_BLOB(ctypes.Structure):
+    _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_byte))]
+
+
+def protect_cert_password(password: str) -> str:
+    """Encrypt certificate password with Windows DPAPI (CurrentUser scope)."""
+    if not password or os.name != "nt":
+        return ""
+    raw = password.encode("utf-8")
+    buf = ctypes.create_string_buffer(raw, len(raw))
+    in_blob = _DATA_BLOB(len(raw), ctypes.cast(buf, ctypes.POINTER(ctypes.c_byte)))
+    out_blob = _DATA_BLOB()
+    crypt32 = ctypes.windll.crypt32
+    kernel32 = ctypes.windll.kernel32
+    if not crypt32.CryptProtectData(ctypes.byref(in_blob), "ModaFiscalCert", None, None, None, 0, ctypes.byref(out_blob)):
+        return ""
+    try:
+        encrypted = ctypes.string_at(out_blob.pbData, out_blob.cbData)
+        return "dpapi:" + base64.b64encode(encrypted).decode("ascii")
+    finally:
+        kernel32.LocalFree(out_blob.pbData)
+
+
+def unprotect_cert_password(stored: str) -> str:
+    """Decrypt a DPAPI-protected certificate password."""
+    if not stored or not stored.startswith("dpapi:") or os.name != "nt":
+        return ""
+    raw = base64.b64decode(stored[6:].encode("ascii"))
+    buf = ctypes.create_string_buffer(raw, len(raw))
+    in_blob = _DATA_BLOB(len(raw), ctypes.cast(buf, ctypes.POINTER(ctypes.c_byte)))
+    out_blob = _DATA_BLOB()
+    crypt32 = ctypes.windll.crypt32
+    kernel32 = ctypes.windll.kernel32
+    if not crypt32.CryptUnprotectData(ctypes.byref(in_blob), None, None, None, None, 0, ctypes.byref(out_blob)):
+        return ""
+    try:
+        decrypted = ctypes.string_at(out_blob.pbData, out_blob.cbData)
+        return decrypted.decode("utf-8")
+    finally:
+        kernel32.LocalFree(out_blob.pbData)

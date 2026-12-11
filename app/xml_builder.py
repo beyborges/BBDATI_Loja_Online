@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+import re
 from typing import Any
 from xml.sax.saxutils import escape
 
@@ -52,6 +53,7 @@ def build_nfe_xml(
     det_blocks: list[str] = []
     for item in items:
         cest_tag = f"\n        <CEST>{escape(item['cest'])}</CEST>" if item.get("cest") else ""
+        item_discount_tag = f"<vDesc>{_fmt(item['desconto'])}</vDesc>" if float(item['desconto']) > 0 else ""
         gtin = item["gtin"] if item["gtin"] and item["gtin"] != "SEM GTIN" else "SEM GTIN"
         origem = item["origem"]
         csosn_cst = item["csosn_cst"]
@@ -84,6 +86,8 @@ def build_nfe_xml(
         desc_grade = item["descricao"]
         if item.get("tamanho") or item.get("cor"):
             desc_grade = f"{desc_grade} ({item.get('tamanho','')}/{item.get('cor','')})".strip()
+        if int(config["ambiente"]) == 2 and modelo == "65" and int(item["n_item"]) == 1:
+            desc_grade = "NOTA FISCAL EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL"
 
         det_blocks.append(f"""
     <det nItem="{item['n_item']}">
@@ -101,7 +105,7 @@ def build_nfe_xml(
         <uTrib>{escape(item['u_com'])}</uTrib>
         <qTrib>{_fmt(item['quantidade'], 4)}</qTrib>
         <vUnTrib>{_fmt(item['valor_unitario'], 4)}</vUnTrib>
-        <vDesc>{_fmt(item['desconto'])}</vDesc>
+        {item_discount_tag}
         <indTot>1</indTot>
       </prod>
       <imposto>
@@ -150,21 +154,35 @@ def build_nfe_xml(
 
     pag_blocks = []
     for p in payments:
+        # The PDV records these methods manually; there is no TEF integration.
+        card_group = "<card><tpIntegra>2</tpIntegra></card>" if p["t_pag"] in ("03", "04", "17") else ""
         pag_blocks.append(f"""
       <detPag>
         <tPag>{escape(p['t_pag'])}</tPag>
         <vPag>{_fmt(p['valor'])}</vPag>
+        {card_group}
       </detPag>""")
 
     supl_xml = ""
     if modelo == "65":
+        if config["uf"].upper() == "SP":
+            url_chave = (
+                "https://www.homologacao.nfce.fazenda.sp.gov.br/consulta"
+                if int(config["ambiente"]) == 2
+                else "https://www.nfce.fazenda.sp.gov.br/consulta"
+            )
+        else:
+            prefix = "homologacao." if int(config["ambiente"]) == 2 else ""
+            url_chave = f"https://www.{prefix}nfce.fazenda.{config['uf'].lower()}.gov.br/consulta"
         supl_xml = f"""
   <infNFeSupl>
     <qrCode><![CDATA[{sale_header['qrcode_url']}]]></qrCode>
-    <urlChave>https://www.nfce.fazenda.{config['uf'].lower()}.gov.br/consulta</urlChave>
+    <urlChave>{url_chave}</urlChave>
   </infNFeSupl>"""
 
     total_vbc = sum(i["base_icms"] for i in items)
+    total_ibs_uf = sum(round(i["valor_total"] * i["aliq_ibs_uf"] / 100.0, 2) for i in items)
+    total_ibs_mun = sum(round(i["valor_total"] * i["aliq_ibs_mun"] / 100.0, 2) for i in items)
     xml = f"""<?xml version="1.0" encoding="UTF-8"?>
 <NFe xmlns="http://www.portalfiscal.inf.br/nfe">
   <infNFe versao="4.00" Id="NFe{chave}">
@@ -187,7 +205,7 @@ def build_nfe_xml(
       <indFinal>{ind_final}</indFinal>
       <indPres>{ind_pres}</indPres>
       <procEmi>0</procEmi>
-      <verProc>ModaFiscal-ERP-2026.1</verProc>
+      <verProc>ModaFiscal-2026.1</verProc>
     </ide>
     <emit>
       <CNPJ>{cnpj_emit}</CNPJ>
@@ -233,10 +251,26 @@ def build_nfe_xml(
       <IBSCBSTot>
         <vBCIBSCBS>{_fmt(sale_header['total'])}</vBCIBSCBS>
         <gIBS>
+          <gIBSUF>
+            <vDif>0.00</vDif>
+            <vDevTrib>0.00</vDevTrib>
+            <vIBSUF>{_fmt(total_ibs_uf)}</vIBSUF>
+          </gIBSUF>
+          <gIBSMun>
+            <vDif>0.00</vDif>
+            <vDevTrib>0.00</vDevTrib>
+            <vIBSMun>{_fmt(total_ibs_mun)}</vIBSMun>
+          </gIBSMun>
           <vIBS>{_fmt(sale_header['total_ibs'])}</vIBS>
+          <vCredPres>0.00</vCredPres>
+          <vCredPresCondSus>0.00</vCredPresCondSus>
         </gIBS>
         <gCBS>
+          <vDif>0.00</vDif>
+          <vDevTrib>0.00</vDevTrib>
           <vCBS>{_fmt(sale_header['total_cbs'])}</vCBS>
+          <vCredPres>0.00</vCredPres>
+          <vCredPresCondSus>0.00</vCredPresCondSus>
         </gCBS>
       </IBSCBSTot>
     </total>
@@ -251,4 +285,6 @@ def build_nfe_xml(
     </infAdic>
   </infNFe>{supl_xml}
 </NFe>"""
-    return xml
+    # SEFAZ rejects formatting whitespace (cStat 588). Compact before XMLDSig,
+    # because changing whitespace inside infNFe after signing breaks the digest.
+    return re.sub(r">\s+<", "><", xml.strip())

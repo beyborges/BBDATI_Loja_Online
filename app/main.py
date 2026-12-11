@@ -24,8 +24,9 @@ from app.auth import (
     require_module,
     verify_password,
 )
-from app.cert_manager import inspect_pfx_certificate
+from app.cert_manager import inspect_pfx_certificate, protect_cert_password, unprotect_cert_password
 from app.database import DB_PATH, db_session, init_db
+from app.sefaz_client import check_sefaz_status_servico, sign_nfe_xml, transmit_nfe_sefaz
 from app.fiscal import (
     CCLASS_TRIB_LIST,
     CEST_VESTUARIO_CATALOG,
@@ -201,11 +202,13 @@ def get_fiscal_catalogs(_: dict = Depends(get_current_user)):
 def _safe_fiscal_config(row, *, include_csc: bool = False) -> dict[str, Any]:
     d = dict(row)
     has_cert = bool(d.get("cert_filename") and d.get("cert_path") and Path(d["cert_path"]).exists())
+    has_cert_pwd = bool(d.get("cert_password_enc"))
     d.pop("cert_password_enc", None)
     d.pop("cert_path", None)
     if not include_csc:
         d.pop("csc_token", None)
     d["has_certificate"] = has_cert
+    d["has_cert_password"] = has_cert_pwd
     return d
 
 
@@ -275,7 +278,7 @@ def upload_fiscal_certificate(payload: dict = Body(...), _: dict = Depends(requi
             (
                 filename,
                 str(target_path),
-                "",
+                protect_cert_password(password),
                 cert_info["subject"],
                 cert_info["serial"],
                 cert_info["thumbprint"],
@@ -309,6 +312,64 @@ def remove_fiscal_certificate(_: dict = Depends(require_module("settings"))):
         )
         updated = conn.execute("SELECT * FROM fiscal_config WHERE id = 1").fetchone()
         return _safe_fiscal_config(updated, include_csc=True)
+
+
+def _resolve_cert_for_sefaz(conn, provided_password: str = "") -> tuple[dict[str, Any], str]:
+    cfg = dict(conn.execute("SELECT * FROM fiscal_config WHERE id = 1").fetchone())
+    cert_path = cfg.get("cert_path") or ""
+    if not (cfg.get("cert_filename") and cert_path and Path(cert_path).exists()):
+        raise HTTPException(
+            status_code=422,
+            detail="Nenhum Certificado Digital A1 (.pfx/.p12) instalado em 'Emitente & Regime'.",
+        )
+    pwd = unprotect_cert_password(cfg.get("cert_password_enc") or "")
+    if not pwd and provided_password:
+        inspect_pfx_certificate(Path(cert_path), provided_password)
+        pwd = provided_password
+        enc = protect_cert_password(pwd)
+        if enc:
+            conn.execute("UPDATE fiscal_config SET cert_password_enc = ? WHERE id = 1", (enc,))
+    if not pwd:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "CERT_PASSWORD_REQUIRED",
+                "message": "Informe a senha do Certificado Digital A1 para assinar e comunicar com a SEFAZ.",
+            },
+        )
+    return cfg, pwd
+
+
+@app.post("/api/fiscal/sefaz-status")
+def test_sefaz_status(payload: dict = Body(default={}), _: dict = Depends(require_module("settings"))):
+    modelo = str(payload.get("modelo") or "65")
+    cert_password = str(payload.get("cert_password") or "")
+    if modelo not in ("55", "65"):
+        raise HTTPException(status_code=422, detail="Modelo deve ser 65 (NFC-e) ou 55 (NF-e).")
+
+    with db_session() as conn:
+        try:
+            cfg, pwd = _resolve_cert_for_sefaz(conn, cert_password)
+        except ValueError as err:
+            raise HTTPException(status_code=422, detail=str(err))
+
+    try:
+        res = check_sefaz_status_servico(
+            cfg["cert_path"],
+            protect_cert_password(pwd) or "",
+            cfg["cuf"],
+            cfg["uf"],
+            modelo,
+            int(cfg["ambiente"]),
+        )
+        return {
+            "ok": res.get("cStat") == "107",
+            "modelo": modelo,
+            "ambiente": cfg["ambiente"],
+            **res,
+        }
+    except Exception as err:
+        raise HTTPException(status_code=502, detail=str(err))
 
 
 DEFAULT_FISCAL_FIELDS: list[dict[str, Any]] = [
@@ -1365,6 +1426,100 @@ def download_sale_pdf(sale_id: int, _: dict = Depends(require_module("sales", "p
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@app.post("/api/sales/{sale_id}/transmit")
+def transmit_sale_to_sefaz(
+    sale_id: int,
+    payload: dict = Body(default={}),
+    _: dict = Depends(require_module("sales", "pdv")),
+):
+    cert_password = str(payload.get("cert_password") or "")
+    with db_session() as conn:
+        try:
+            cfg, pwd = _resolve_cert_for_sefaz(conn, cert_password)
+        except ValueError as err:
+            raise HTTPException(status_code=422, detail=str(err))
+
+    with db_session() as conn:
+        sale_row = conn.execute("SELECT * FROM sales WHERE id = ?", (sale_id,)).fetchone()
+        if not sale_row:
+            raise HTTPException(status_code=404, detail="Cupom/Nota não encontrado.")
+        if sale_row["status"] == "CANCELADA":
+            raise HTTPException(status_code=409, detail="Documento cancelado não pode ser transmitido.")
+
+        sale = dict(sale_row)
+        items = [
+            dict(r)
+            for r in conn.execute("SELECT * FROM sale_items WHERE sale_id = ? ORDER BY n_item", (sale_id,)).fetchall()
+        ]
+        payments = [
+            dict(r)
+            for r in conn.execute("SELECT * FROM sale_payments WHERE sale_id = ?", (sale_id,)).fetchall()
+        ]
+
+        now_dt = datetime.now()
+        cnpj_digits = only_digits(cfg["cnpj"]).zfill(14)[:14]
+        chave = sale["chave_acesso"]
+        if len(chave) != 44 or chave[6:20] != cnpj_digits:
+            chave, cnf = generate_access_key(
+                cfg["cuf"], cfg["cnpj"], sale["modelo"], sale["serie"], sale["numero"], dt=now_dt
+            )
+        else:
+            cnf = chave[35:43]
+
+        qr_url = (
+            generate_nfce_qrcode_url(chave, int(cfg["ambiente"]), cfg["csc_id"], cfg["csc_token"], cfg["uf"])
+            if str(sale["modelo"]) == "65"
+            else ""
+        )
+        sale_header = {**sale, "chave_acesso": chave, "qrcode_url": qr_url}
+        fresh_xml = build_nfe_xml(cfg, sale_header, items, payments, cnf, dt=now_dt)
+
+        try:
+            signed_xml = sign_nfe_xml(fresh_xml, cfg["cert_path"], protect_cert_password(pwd) or "", chave)
+            sefaz_res = transmit_nfe_sefaz(
+                signed_xml=signed_xml,
+                pfx_path=cfg["cert_path"],
+                cert_password_enc=protect_cert_password(pwd) or "",
+                uf=cfg["uf"],
+                modelo=str(sale["modelo"]),
+                ambiente=int(cfg["ambiente"]),
+                id_lote=f"{sale_id:015d}",
+            )
+        except Exception as err:
+            raise HTTPException(status_code=502, detail=str(err))
+
+        c_stat = sefaz_res.get("cStat") or ""
+        n_prot = sefaz_res.get("nProt") or ""
+        authorized = c_stat == "100"
+        if authorized:
+            new_status = "AUTORIZADA_HOMOLOG" if int(cfg["ambiente"]) == 2 else "AUTORIZADA"
+            conn.execute(
+                """
+                UPDATE sales
+                SET status = ?, protocolo = ?, chave_acesso = ?, qrcode_url = ?, xml_conteudo = ?
+                WHERE id = ?
+                """,
+                (new_status, n_prot or sale["protocolo"], chave, qr_url, signed_xml, sale_id),
+            )
+        else:
+            # Save the signed XML attempt and updated key/QR for inspection
+            conn.execute(
+                "UPDATE sales SET chave_acesso = ?, qrcode_url = ?, xml_conteudo = ? WHERE id = ?",
+                (chave, qr_url, signed_xml, sale_id),
+            )
+
+        return {
+            "authorized": authorized,
+            "cStat": c_stat,
+            "xMotivo": sefaz_res.get("xMotivo") or "",
+            "nProt": n_prot,
+            "dhRecbto": sefaz_res.get("dhRecbto") or "",
+            "endpoint": sefaz_res.get("endpoint") or "",
+            "http_status": sefaz_res.get("http_status"),
+            "sale": _get_sale_detail_dict(conn, sale_id),
+        }
 
 
 @app.post("/api/sales/{sale_id}/cancel")

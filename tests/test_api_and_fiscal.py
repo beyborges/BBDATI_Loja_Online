@@ -496,6 +496,49 @@ $cert = $req.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-1), [DateTimeOffset
         finally:
             self._req("PUT", "/api/fiscal/config", {**config, "ambiente": 2}, headers)
 
+    def test_07b_homolog_qrcode_dpapi_and_xmldsig_signature(self):
+        from app.cert_manager import protect_cert_password, unprotect_cert_password
+        from app.fiscal import generate_nfce_qrcode_url
+        from app.sefaz_client import sign_nfe_xml
+
+        headers = self._login_master()
+
+        # Verify SP homolog vs production QR code URLs
+        qr_hom = generate_nfce_qrcode_url("35261241413138000108650010000000051123456789", 2, "000001", "ABC-123", "SP")
+        self.assertTrue(qr_hom.startswith("https://www.homologacao.nfce.fazenda.sp.gov.br/qrcode?p="))
+        qr_prod = generate_nfce_qrcode_url("35261241413138000108650010000000051123456789", 1, "000001", "ABC-123", "SP")
+        self.assertTrue(qr_prod.startswith("https://www.nfce.fazenda.sp.gov.br/qrcode?p="))
+
+        # Verify DPAPI round-trip on Windows
+        if os.name == "nt":
+            enc = protect_cert_password("Cert@2026")
+            self.assertTrue(enc.startswith("dpapi:"))
+            self.assertEqual(unprotect_cert_password(enc), "Cert@2026")
+
+        # Verify XMLDSig signing against a real PFX certificate
+        pfx_path = Path(self.tmp_dir.name) / "sign_test.pfx"
+        ps_gen = """
+$ErrorActionPreference = 'Stop'
+$rsa = [System.Security.Cryptography.RSA]::Create(2048)
+$req = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=SIGN TEST A1', $rsa, [System.Security.Cryptography.HashAlgorithmName]::SHA256, [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
+$cert = $req.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-1), [DateTimeOffset]::Now.AddYears(1))
+[System.IO.File]::WriteAllBytes($env:MODAFISCAL_TEST_PFX, $cert.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Pfx, 'Cert@2026'))
+"""
+        proc = subprocess.run(["powershell", "-NoProfile", "-Command", ps_gen], env={**os.environ, "MODAFISCAL_TEST_PFX": str(pfx_path)}, capture_output=True, text=True, timeout=20)
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+
+        _, sales = self._req("GET", "/api/sales?modelo=65", headers=headers)
+        sale_id = sales[0]["id"]
+        _, sale = self._req("GET", f"/api/sales/{sale_id}", headers=headers)
+        _, raw_xml = self._req("GET", f"/api/sales/{sale_id}/xml", headers=headers)
+        self.assertIn("https://www.homologacao.nfce.fazenda.sp.gov.br/consulta", raw_xml)
+
+        signed = sign_nfe_xml(raw_xml, str(pfx_path), protect_cert_password("Cert@2026"), sale["chave_acesso"])
+        self.assertIn("<Signature ", signed)
+        self.assertIn("<DigestValue>", signed)
+        self.assertIn("<SignatureValue>", signed)
+        ET.fromstring(signed)
+
     def test_08_local_master_reset_revokes_existing_sessions(self):
         old_headers = self._login_master()
         env = {**os.environ, "LOJA_DB_PATH": str(self.db_path), "MODAFISCAL_MASTER_PASSWORD": "AnotherStrongMasterPassword@2026"}

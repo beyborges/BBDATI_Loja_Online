@@ -28,6 +28,11 @@ export async function renderSettings(container) {
     const box = container.querySelector("#cert-card-box");
     if (!box) return;
 
+    if (window.__MODAFISCAL_DEMO__) {
+      box.innerHTML = `<div class="alert alert-info">Demonstração no navegador: certificado A1 e transmissão SEFAZ ficam disponíveis somente no servidor local. Não informe dados reais nesta página.</div>`;
+      return;
+    }
+
     const hasCert = Boolean(cfg.has_certificate);
 
     box.innerHTML = `
@@ -55,8 +60,12 @@ export async function renderSettings(container) {
                 Enviado em: ${escapeHtml(cfg.cert_uploaded_at || "-")}
               </span>
             </div>
-            <button type="button" id="cert-remove-btn" class="btn btn-danger btn-sm">Remover Certificado</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" id="cert-test-sefaz-btn" class="btn btn-outline btn-sm">Testar Status SEFAZ</button>
+              <button type="button" id="cert-remove-btn" class="btn btn-danger btn-sm">Remover Certificado</button>
+            </div>
           </div>
+          <div id="sefaz-test-result" style="margin-bottom:10px;"></div>
           `
             : `
           <div class="alert alert-info">
@@ -94,6 +103,43 @@ export async function renderSettings(container) {
       const show = passInp.type === "password";
       passInp.type = show ? "text" : "password";
       toggleBtn.textContent = show ? "Ocultar" : "Exibir";
+    });
+
+    box.querySelector("#cert-test-sefaz-btn")?.addEventListener("click", async () => {
+      const btn = box.querySelector("#cert-test-sefaz-btn");
+      const out = box.querySelector("#sefaz-test-result");
+      let certPass = "";
+      if (!cfg.has_cert_password) {
+        certPass = prompt("Informe a senha do Certificado A1 para autenticar na SEFAZ (será protegida via DPAPI):") || "";
+        if (!certPass) return;
+      }
+      btn.disabled = true;
+      btn.textContent = "Consultando SEFAZ...";
+      try {
+        const res = await apiFetch("/api/fiscal/sefaz-status", {
+          method: "POST",
+          body: JSON.stringify({ modelo: "65", cert_password: certPass }),
+        });
+        cfg.has_cert_password = true;
+        out.innerHTML = `
+          <div class="alert ${res.ok ? "alert-success" : "alert-warn"}" style="margin-bottom:0;">
+            <strong>SEFAZ-${escapeHtml(cfg.uf)} (NFC-e Homologação):</strong>
+            cStat <span class="mono">${escapeHtml(res.cStat || "-")}</span> — ${escapeHtml(res.xMotivo || "Sem motivo")}<br/>
+            <span class="form-hint">Endpoint: ${escapeHtml(res.endpoint)} • HTTP ${res.http_status}</span>
+          </div>`;
+        showToast(res.ok ? "SEFAZ em Operação (cStat 107)!" : `SEFAZ respondeu: ${res.cStat}`, res.ok ? "success" : "info");
+      } catch (err) {
+        try {
+          cfg = await apiFetch("/api/fiscal/config");
+        } catch (_) {
+          // Keep the original SEFAZ error visible if refreshing the config fails.
+        }
+        out.innerHTML = `<div class="alert alert-danger" style="margin-bottom:0;">${escapeHtml(err.message)}</div>`;
+        showToast(err.message, "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Testar Status SEFAZ";
+      }
     });
 
     box.querySelector("#cert-remove-btn")?.addEventListener("click", async () => {
@@ -209,14 +255,24 @@ export async function renderSettings(container) {
             <input id="c-mun" type="text" value="${escapeHtml(cfg.municipio)}" required />
           </div>
           <div class="form-group">
+            <label>Código IBGE Município (7 dígitos) *</label>
+            <input id="c-cmun" class="mono" type="text" maxlength="7" value="${escapeHtml(cfg.cmun || "3509700")}" required />
+          </div>
+          <div class="form-group">
             <label>UF *</label>
             <select id="c-uf">
               ${catalogs.ufs.map((u) => `<option value="${u}" ${u === cfg.uf ? "selected" : ""}>${u}</option>`).join("")}
             </select>
           </div>
+        </div>
+        <div class="grid-2">
           <div class="form-group">
             <label>CEP *</label>
             <input id="c-cep" class="mono" type="text" value="${escapeHtml(cfg.cep)}" required />
+          </div>
+          <div class="form-group">
+            <label>Telefone</label>
+            <input id="c-tel" type="text" value="${escapeHtml(cfg.telefone || "")}" />
           </div>
         </div>
 
@@ -246,7 +302,7 @@ export async function renderSettings(container) {
             </div>
           </div>
 
-          <div class="grid-2">
+          ${window.__MODAFISCAL_DEMO__ ? "" : `<div class="grid-2">
             <div class="form-group">
               <label>ID Token CSC (NFC-e QR Code)</label>
               <input id="c-cscid" class="mono" type="text" value="${escapeHtml(cfg.csc_id)}" />
@@ -255,7 +311,7 @@ export async function renderSettings(container) {
               <label>Código CSC (Segurança do Contribuinte)</label>
               <input id="c-csctok" class="mono" type="text" value="${escapeHtml(cfg.csc_token)}" />
             </div>
-          </div>
+          </div>`}
 
           <div class="grid-3">
             <div class="form-group">
@@ -291,15 +347,17 @@ export async function renderSettings(container) {
             numero: container.querySelector("#c-num").value.trim(),
             bairro: container.querySelector("#c-bairro").value.trim(),
             municipio: container.querySelector("#c-mun").value.trim(),
+            cmun: container.querySelector("#c-cmun").value.trim(),
             uf: container.querySelector("#c-uf").value,
             cep: container.querySelector("#c-cep").value.trim(),
+            telefone: container.querySelector("#c-tel").value.trim(),
             ambiente: Number(container.querySelector("#c-amb").value),
             serie_nfce: Number(container.querySelector("#c-snfce").value),
             prox_num_nfce: Number(container.querySelector("#c-nnfce").value),
             serie_nfe: Number(container.querySelector("#c-snfe").value),
             prox_num_nfe: Number(container.querySelector("#c-nnfe").value),
-            csc_id: container.querySelector("#c-cscid").value.trim(),
-            csc_token: container.querySelector("#c-csctok").value.trim(),
+            csc_id: container.querySelector("#c-cscid")?.value.trim() ?? cfg.csc_id,
+            csc_token: container.querySelector("#c-csctok")?.value.trim() ?? cfg.csc_token,
             aliq_ibs_uf_padrao: Number(container.querySelector("#c-ibs-uf").value),
             aliq_ibs_mun_padrao: Number(container.querySelector("#c-ibs-mun").value),
             aliq_cbs_padrao: Number(container.querySelector("#c-cbs").value),

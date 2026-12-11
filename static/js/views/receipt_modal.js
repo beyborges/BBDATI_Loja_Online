@@ -220,6 +220,40 @@ export async function openWhatsAppSendModal(saleId) {
   });
 }
 
+export async function transmitSaleToSefaz(saleId, onDone) {
+  let certPassword = "";
+  try {
+    const cfg = await apiFetch("/api/fiscal/config");
+    if (!cfg.has_certificate) {
+      showToast("Instale o Certificado Digital A1 em 'Emitente & Regime' primeiro.", "error");
+      return;
+    }
+    if (!cfg.has_cert_password) {
+      certPassword = prompt("Informe a senha do Certificado A1 para assinar e transmitir na SEFAZ:") || "";
+      if (!certPassword) return;
+    }
+  } catch (err) {
+    showToast(err.message, "error");
+    return;
+  }
+
+  try {
+    showToast("Assinando XML e transmitindo para SEFAZ...", "info");
+    const res = await apiFetch(`/api/sales/${saleId}/transmit`, {
+      method: "POST",
+      body: JSON.stringify({ cert_password: certPassword }),
+    });
+    if (res.authorized) {
+      showToast(`Autorizada na SEFAZ! Protocolo ${res.nProt || "-"}`, "success");
+    } else {
+      showToast(`Retorno SEFAZ cStat ${res.cStat}: ${res.xMotivo}`, "error");
+    }
+    if (onDone) onDone(res);
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
 export async function openFiscalDocumentModal(saleId) {
   const modalRoot = document.getElementById("modal-root");
   modalRoot.innerHTML = `
@@ -249,8 +283,8 @@ function renderModal(modalRoot, sale) {
           <div class="modal-head">
             <div>
               <strong>${isNfce ? "Prévia NFC-e (Modelo 65)" : "Prévia NF-e (Modelo 55)"}</strong>
-              <span class="badge ${sale.status === "CANCELADA" ? "badge-danger" : "badge-success"}" style="margin-left:8px;">
-                ${sale.status === "CANCELADA" ? "CANCELADA" : "SIMULAÇÃO FISCAL"}
+              <span class="badge ${sale.status === "CANCELADA" ? "badge-danger" : sale.status.startsWith("AUTORIZADA") ? "badge-success" : "badge-warn"}" style="margin-left:8px;">
+                ${sale.status === "CANCELADA" ? "CANCELADA" : sale.status.startsWith("AUTORIZADA") ? "AUTORIZADA SEFAZ" : "PRÉVIA / NÃO TRANSMITIDA"}
               </span>
             </div>
             <button class="btn btn-outline btn-sm" id="doc-close">Fechar</button>
@@ -271,6 +305,11 @@ function renderModal(modalRoot, sale) {
           <div class="modal-foot">
             <a class="btn btn-outline" href="/api/sales/${sale.id}/xml" target="_blank" id="doc-dl-xml">Baixar XML</a>
             <button type="button" class="btn btn-outline" id="doc-dl-pdf">Baixar PDF</button>
+            ${
+              sale.status === "PREVISAO_EMITIDA"
+                ? `<button type="button" class="btn btn-primary" id="doc-transmit">Transmitir SEFAZ</button>`
+                : ""
+            }
             <button type="button" class="btn btn-emerald" id="doc-whatsapp">Enviar WhatsApp</button>
             <button class="btn btn-primary" id="doc-print">Imprimir Prévia</button>
           </div>
@@ -295,6 +334,11 @@ function renderModal(modalRoot, sale) {
       triggerBlobDownload(new Blob([xml], { type: "application/xml" }), `Previa_${sale.chave_acesso}.xml`);
     });
     modalRoot.querySelector("#doc-dl-pdf").addEventListener("click", () => downloadSalePdf(sale.id));
+    modalRoot.querySelector("#doc-transmit")?.addEventListener("click", () =>
+      transmitSaleToSefaz(sale.id, (res) => {
+        if (res?.sale) renderModal(modalRoot, res.sale);
+      })
+    );
     modalRoot.querySelector("#doc-whatsapp").addEventListener("click", () => openWhatsAppSendModal(sale.id));
     modalRoot.querySelector("#doc-print").addEventListener("click", () => window.print());
   };
@@ -305,6 +349,7 @@ function renderModal(modalRoot, sale) {
 function buildNfceHtml(sale) {
   const e = sale.emitente;
   const qrSvg = renderQrSvg(sale.qrcode_url || sale.chave_acesso, 128);
+  const isAuth = sale.status === "AUTORIZADA_HOMOLOG" || sale.status === "AUTORIZADA";
   return `
     <div class="danfe-nfce-paper">
       <div class="center bold" style="font-size:12.5px;">${escapeHtml(e.razao_social)}</div>
@@ -313,8 +358,8 @@ function buildNfceHtml(sale) {
       <div class="center">${escapeHtml(e.logradouro)}, ${escapeHtml(e.numero)} - ${escapeHtml(e.bairro)}</div>
       <div class="center">${escapeHtml(e.municipio)}/${escapeHtml(e.uf)} • CEP ${escapeHtml(e.cep)}</div>
       <div class="sep"></div>
-      <div class="center bold">PRÉVIA DE NFC-e — DOCUMENTO SEM VALOR FISCAL</div>
-      <div class="center" style="font-size:10px;">SIMULAÇÃO FISCAL — SEM AUTORIZAÇÃO SEFAZ / SEM VALOR FISCAL</div>
+      <div class="center bold">${isAuth ? "DOCUMENTO AUXILIAR DA NOTA FISCAL DE CONSUMIDOR ELETRÔNICA" : "PRÉVIA DE NFC-e — NÃO TRANSMITIDA À SEFAZ"}</div>
+      <div class="center" style="font-size:10px;">${isAuth ? (sale.ambiente === 2 ? "EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO — SEM VALOR FISCAL" : "AUTORIZADA PELA SEFAZ") : "SIMULAÇÃO FISCAL — SEM AUTORIZAÇÃO SEFAZ / SEM VALOR FISCAL"}</div>
       ${sale.status === "CANCELADA" ? `<div class="center bold" style="color:#dc2626;margin-top:4px;">*** DOCUMENTO CANCELADO ***</div>` : ""}
       <div class="sep"></div>
       <div class="bold" style="font-size:10px;"># | CÓD | DESCRIÇÃO | QTD x VL UNIT | TOTAL</div>

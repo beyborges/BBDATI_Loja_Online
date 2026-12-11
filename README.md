@@ -1,12 +1,12 @@
 # ModaFiscal ERP
 
-Aplicação local de vendas e **simulação fiscal** para vestuário. Os XMLs, PDFs, chaves e QR Codes produzidos pelo sistema são prévias; o projeto não assina, transmite nem obtém autorização da SEFAZ. A API bloqueia emissões no ambiente de produção e não aceita o estado de documento autorizado.
+Aplicação local de vendas e emissão fiscal para vestuário. As vendas começam como prévias; no Windows, com certificado A1 e dados fiscais configurados, o servidor assina o XML e pode transmiti-lo à SEFAZ. A NFC-e de homologação de SP foi validada com retorno cStat 100. A emissão em produção ainda exige validação própria antes do uso. A demonstração do GitHub Pages continua sendo apenas uma simulação no navegador.
 
 ## Executar
 
 Instale as dependências de `requirements.txt` e execute `./run.ps1`. O servidor escuta em `127.0.0.1:8010` por padrão.
 
-Na primeira inicialização, a senha do usuário `master` é gerada e exibida no terminal. Também é possível defini-la antes de iniciar o servidor com a variável de ambiente `MODAFISCAL_MASTER_PASSWORD` (mínimo de 12 caracteres). Uma instalação antiga com a senha pública `Master@0102` tem essa senha substituída na próxima inicialização e suas sessões são encerradas. A senha é exibida no terminal somente quando gerada automaticamente; guarde-a em um gerenciador de senhas.
+Na primeira inicialização, defina a senha do usuário `master` com a variável de ambiente `MODAFISCAL_MASTER_PASSWORD` (mínimo de 12 caracteres). Sem essa variável, o sistema gera uma senha aleatória e a mostra no terminal uma única vez. Um usuário `master` já cadastrado mantém sua senha ao reiniciar o servidor. Guarde-a em um gerenciador de senhas.
 
 Se não tiver acesso à senha gerada, execute `python -m app.reset_master` no computador do servidor. O comando gera outra senha, mostra-a no terminal e encerra as sessões antigas. Para escolher a senha, defina `MODAFISCAL_MASTER_PASSWORD` antes de executar o comando.
 
@@ -22,11 +22,15 @@ python -m unittest discover -s tests -v
 
 O teste de certificado gera um arquivo PFX de teste. A aplicação valida certificados com a biblioteca `cryptography`, inclusive em Linux.
 
+Para validar uma transmissão local, configure o emitente em ambiente **2 (homologação)**, instale o A1 em **Emitente & Regime** e execute **Testar Status SEFAZ**. O retorno `107` confirma o serviço disponível. Em seguida, transmita uma venda de teste e confira `cStat 100` e o protocolo. A senha do A1 é protegida por DPAPI no Windows e permanece salva após reiniciar. A autorização de homologação não tem valor fiscal.
+
 ## Demonstração online
 
 ### GitHub Pages (somente demonstração no navegador)
 
 Acesse [Loja Online — teste no navegador](https://beyborges.github.io/BBDATI_Loja_Online/) e use `master` / `Demo@2026`. Esta versão usa dados de exemplo. Cada visitante tem seu próprio banco de demonstração no armazenamento do navegador; alterações feitas em um computador não aparecem em outro. A autenticação da demonstração é local e não protege dados compartilhados. Não informe dados reais nem carregue certificados digitais.
+
+O GitHub Pages publica arquivos estáticos e não executa a API de assinatura e transmissão. Nunca adicione o arquivo A1, sua senha, o CSC real ou `data/lojafiscal.db` ao repositório. Para testar a SEFAZ pela internet, é necessário um servidor privado com armazenamento persistente e configuração de segredos; o exemplo de Render abaixo é temporário e não atende a esse uso.
 
 Após confirmar uma venda, abre-se a tela de envio do cupom. O PDF da demonstração é uma prévia sem valor fiscal. Em celulares compatíveis, o botão de compartilhar entrega o arquivo ao menu de compartilhamento do aparelho; escolha o WhatsApp, o contato e confirme o envio. No computador, o PDF é baixado e a conversa do WhatsApp é aberta com a mensagem pronta; anexe o arquivo manualmente.
 

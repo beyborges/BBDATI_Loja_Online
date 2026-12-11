@@ -92,11 +92,21 @@ def _build_nfce_pdf(sale: dict[str, Any]) -> bytes:
     )
     line_sep()
 
-    draw_center("PRÉVIA DE NFC-e - DOCUMENTO SEM VALOR FISCAL", size=7.2, bold=True)
-    draw_center(
-        "SIMULAÇÃO FISCAL - SEM AUTORIZAÇÃO SEFAZ / SEM VALOR FISCAL",
-        size=6.5,
-    )
+    is_auth = sale["status"] in ("AUTORIZADA_HOMOLOG", "AUTORIZADA")
+    if is_auth:
+        draw_center("DOCUMENTO AUXILIAR DA NOTA FISCAL DE CONSUMIDOR ELETRÔNICA", size=7.2, bold=True)
+        draw_center(
+            "EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO - SEM VALOR FISCAL"
+            if int(sale["ambiente"]) == 2
+            else "DOCUMENTO FISCAL AUTORIZADO PELA SEFAZ",
+            size=6.5,
+        )
+    else:
+        draw_center("PRÉVIA DE NFC-e - NÃO TRANSMITIDA À SEFAZ", size=7.2, bold=True)
+        draw_center(
+            "SIMULAÇÃO FISCAL - SEM AUTORIZAÇÃO SEFAZ / SEM VALOR FISCAL",
+            size=6.5,
+        )
     if sale["status"] == "CANCELADA":
         c.setFillColor(colors.red)
         draw_center("*** DOCUMENTO CANCELADO ***", size=8, bold=True)

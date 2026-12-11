@@ -108,7 +108,7 @@ export async function renderDashboard(container, navigate) {
                       (g) => `
                     <div class="bar-row">
                       <div class="bar-meta"><span>${escapeHtml(g.grupo)} (${g.pecas} pç)</span><span>${brl(g.total)}</span></div>
-                      <div class="bar-track"><div class="bar-fill" style="background:linear-gradient(90deg,#059669,#10b981);width:${Math.max(6, (g.total / maxNcm) * 100)}%"></div></div>
+                      <div class="bar-track"><div class="bar-fill" style="background:linear-gradient(90deg,#7cb832,#96cc4f);width:${Math.max(6, (g.total / maxNcm) * 100)}%"></div></div>
                     </div>`
                     )
                     .join("")
@@ -127,7 +127,7 @@ export async function renderDashboard(container, navigate) {
                       (p) => `
                     <div class="bar-row">
                       <div class="bar-meta"><span>${escapeHtml(p.metodo)} (${p.qtd}x)</span><span>${brl(p.total)}</span></div>
-                      <div class="bar-track"><div class="bar-fill" style="background:linear-gradient(90deg,#d97706,#f59e0b);width:${Math.max(6, (p.total / maxPag) * 100)}%"></div></div>
+                      <div class="bar-track"><div class="bar-fill" style="background:linear-gradient(90deg,#ff9800,#e6c211);width:${Math.max(6, (p.total / maxPag) * 100)}%"></div></div>
                     </div>`
                     )
                     .join("")
