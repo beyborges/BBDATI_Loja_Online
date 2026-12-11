@@ -40,8 +40,8 @@ class ModaFiscalTests(unittest.TestCase):
             [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(cls.port)],
             cwd=str(Path(__file__).resolve().parent.parent),
             env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
         )
 
         # Wait until server accepts connections
@@ -391,6 +391,35 @@ class ModaFiscalTests(unittest.TestCase):
         self.assertIn("dashboard", updated_u["permissions"])
         st_op_dash2, _ = self._req("GET", "/api/dashboard", headers=op_headers)
         self.assertEqual(st_op_dash2, 200)
+
+        # A delegated user-control permission never exposes or modifies the root master.
+        _, master_list = self._req("GET", "/api/users", headers=headers)
+        root_master = next(u for u in master_list["users"] if u["username"] == "master")
+        st_control, _ = self._req(
+            "PUT", f"/api/users/{created_u['id']}",
+            {"permissions": ["pdv", "caixa", "dashboard", "controle"]}, headers=headers,
+        )
+        self.assertEqual(st_control, 200)
+        st_visible, delegated = self._req("GET", "/api/users", headers=op_headers)
+        self.assertEqual(st_visible, 200)
+        self.assertNotIn("master", {u["username"] for u in delegated["users"]})
+        self.assertIn("caixa1", {u["username"] for u in delegated["users"]})
+        st_root_edit, _ = self._req("PUT", f"/api/users/{root_master['id']}", {"full_name": "Alterado"}, headers=op_headers)
+        self.assertEqual(st_root_edit, 404)
+        st_root_delete, _ = self._req("DELETE", f"/api/users/{root_master['id']}", headers=op_headers)
+        self.assertEqual(st_root_delete, 404)
+        st_create_master, _ = self._req(
+            "POST", "/api/users",
+            {"username": "outro_master", "full_name": "Outro Master", "role": "master", "password": "Senha@123"},
+            headers=op_headers,
+        )
+        self.assertEqual(st_create_master, 422)
+        st_promote, _ = self._req("PUT", f"/api/users/{created_u['id']}", {"role": "master"}, headers=op_headers)
+        self.assertEqual(st_promote, 422)
+        _, master_list_after = self._req("GET", "/api/users", headers=headers)
+        self.assertIn("master", {u["username"] for u in master_list_after["users"]})
+        st_own_edit, _ = self._req("PUT", f"/api/users/{root_master['id']}", {"full_name": root_master["full_name"]}, headers=headers)
+        self.assertEqual(st_own_edit, 200)
 
     def test_06_digital_certificate_a1_upload_validate_remove(self):
         import base64

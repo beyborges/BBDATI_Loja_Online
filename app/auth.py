@@ -37,9 +37,9 @@ MODULE_DEFINITIONS: list[dict[str, str]] = [
 ]
 
 
-def parse_user_permissions(role: str, permissions_json: str | None) -> list[str]:
+def parse_user_permissions(role: str, permissions_json: str | None, username: str = "") -> list[str]:
     """Resolve effective list of allowed modules for a user."""
-    if role == "master":
+    if role == "master" and username == "master":
         return list(ALL_MODULES)
     if permissions_json:
         try:
@@ -146,7 +146,7 @@ def get_current_user(request: Request) -> dict:
                 detail="Sessão expirada. Faça login novamente.",
             )
 
-    perms = parse_user_permissions(row["role"], row["permissions_json"])
+    perms = parse_user_permissions(row["role"], row["permissions_json"], row["username"])
     return {
         "id": row["id"],
         "username": row["username"],
@@ -161,7 +161,7 @@ def require_module(*allowed_modules: str) -> Callable:
     """Dependency enforcing that the authenticated user has permission for at least one listed module."""
 
     def _guard(user: dict = Depends(get_current_user)) -> dict:
-        if user.get("role") == "master":
+        if user.get("username") == "master" and user.get("role") == "master":
             return user
         user_perms = set(user.get("permissions") or [])
         if not any(m in user_perms for m in allowed_modules):

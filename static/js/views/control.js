@@ -5,10 +5,9 @@ const ROLE_PRESETS = {
   vendedor: ["pdv", "products"],
   gerente: ["dashboard", "pdv", "caixa", "products", "sales"],
   contabil: ["dashboard", "products", "sales", "settings"],
-  master: ["dashboard", "pdv", "caixa", "products", "sales", "settings", "controle"],
 };
 
-export async function renderControl(container) {
+export async function renderControl(container, currentUser) {
   container.innerHTML = `<div class="card">Carregando controle de usuários e permissões...</div>`;
 
   let users = [];
@@ -16,7 +15,7 @@ export async function renderControl(container) {
 
   async function loadUsers() {
     const data = await apiFetch("/api/users");
-    users = data.users || [];
+    users = (data.users || []).filter((user) => currentUser?.username === "master" || user.username !== "master");
     modules = data.modules || [];
   }
 
@@ -60,7 +59,7 @@ export async function renderControl(container) {
                       <option value="vendedor" ${selectedRole === "vendedor" ? "selected" : ""}>Vendedor</option>
                       <option value="gerente" ${selectedRole === "gerente" ? "selected" : ""}>Gerente</option>
                       <option value="contabil" ${selectedRole === "contabil" ? "selected" : ""}>Contábil / Fiscal</option>
-                      <option value="master" ${selectedRole === "master" ? "selected" : ""}>Master (Acesso Total)</option>
+                      ${isRootMaster ? '<option value="master" selected>Master (Administrador / Desenvolvedor)</option>' : ""}
                     </select>
                   </div>
                   <div class="form-group">

@@ -35,7 +35,7 @@ const appEl = document.getElementById("app");
 
 function getAllowedNavItems() {
   if (!currentUser) return [];
-  if (currentUser.role === "master") return NAV_ITEMS;
+  if (currentUser.username === "master" && currentUser.role === "master") return NAV_ITEMS;
   const allowed = new Set(currentUser.permissions || ["pdv"]);
   return NAV_ITEMS.filter((item) => allowed.has(item.id));
 }
@@ -148,7 +148,7 @@ function renderShell() {
   else if (currentRoute === "products") renderProducts(viewEl);
   else if (currentRoute === "sales") renderSales(viewEl);
   else if (currentRoute === "settings") renderSettings(viewEl);
-  else if (currentRoute === "controle") renderControl(viewEl);
+  else if (currentRoute === "controle") renderControl(viewEl, currentUser);
 }
 
 window.addEventListener("modafiscal:unauthorized", () => {

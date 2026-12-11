@@ -10,6 +10,8 @@ Na primeira inicialização, a senha do usuário `master` é gerada e exibida no
 
 Se não tiver acesso à senha gerada, execute `python -m app.reset_master` no computador do servidor. O comando gera outra senha, mostra-a no terminal e encerra as sessões antigas. Para escolher a senha, defina `MODAFISCAL_MASTER_PASSWORD` antes de executar o comando.
 
+O cadastro do usuário `master` é exclusivo do administrador e desenvolvedor do sistema. Outros usuários, mesmo com acesso ao módulo Controle, não visualizam nem alteram esse cadastro e não podem criar outra conta com perfil master.
+
 O banco SQLite fica em `data/lojafiscal.db`, ou no caminho definido por `LOJA_DB_PATH`. Faça backup desse arquivo antes de atualizar uma instalação com dados reais. O sistema inclui dados de demonstração quando inicia com um banco vazio.
 
 ## Testes

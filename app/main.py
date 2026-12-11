@@ -146,7 +146,7 @@ def login(payload: LoginRequest, response: Response):
         samesite="lax",
         max_age=12 * 3600,
     )
-    perms = parse_user_permissions(user["role"], user["permissions_json"])
+    perms = parse_user_permissions(user["role"], user["permissions_json"], user["username"])
     return {
         "token": token,
         "expires_at": expires_at,
@@ -1600,11 +1600,16 @@ def close_cash_register(payload: dict = Body(...), user: dict = Depends(require_
 # ── Controle de Usuários & Permissões ──────────────────────────────────────────
 
 @app.get("/api/users")
-def list_users(_: dict = Depends(require_module("controle"))):
+def list_users(current_user: dict = Depends(require_module("controle"))):
     with db_session() as conn:
-        rows = conn.execute(
-            "SELECT id, username, full_name, role, active, permissions_json, created_at FROM users ORDER BY id ASC"
-        ).fetchall()
+        if current_user["username"] == "master":
+            rows = conn.execute(
+                "SELECT id, username, full_name, role, active, permissions_json, created_at FROM users ORDER BY id ASC"
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT id, username, full_name, role, active, permissions_json, created_at FROM users WHERE username != 'master' ORDER BY id ASC"
+            ).fetchall()
         users = []
         for r in rows:
             users.append({
@@ -1613,7 +1618,7 @@ def list_users(_: dict = Depends(require_module("controle"))):
                 "full_name": r["full_name"],
                 "role": r["role"],
                 "active": bool(r["active"]),
-                "permissions": parse_user_permissions(r["role"], r["permissions_json"]),
+                "permissions": parse_user_permissions(r["role"], r["permissions_json"], r["username"]),
                 "created_at": r["created_at"],
             })
         return {"users": users, "modules": MODULE_DEFINITIONS}
@@ -1635,8 +1640,8 @@ def create_user(payload: dict = Body(...), _: dict = Depends(require_module("con
         raise HTTPException(status_code=422, detail="Nome completo é obrigatório.")
     if len(password) < 4:
         raise HTTPException(status_code=422, detail="Senha deve ter ao menos 4 caracteres.")
-    if role == "master":
-        perms = list(ALL_MODULES)
+    if username == "master" or role == "master":
+        raise HTTPException(status_code=422, detail="O cadastro master é exclusivo do administrador do sistema.")
 
     with db_session() as conn:
         dup = conn.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone()
@@ -1660,21 +1665,25 @@ def create_user(payload: dict = Body(...), _: dict = Depends(require_module("con
             "full_name": row["full_name"],
             "role": row["role"],
             "active": bool(row["active"]),
-            "permissions": parse_user_permissions(row["role"], row["permissions_json"]),
+            "permissions": parse_user_permissions(row["role"], row["permissions_json"], row["username"]),
             "created_at": row["created_at"],
         }
 
 
 @app.put("/api/users/{user_id}")
-def update_user(user_id: int, payload: dict = Body(...), _: dict = Depends(require_module("controle"))):
+def update_user(user_id: int, payload: dict = Body(...), current_user: dict = Depends(require_module("controle"))):
     with db_session() as conn:
         existing = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
         if not existing:
             raise HTTPException(status_code=404, detail="Usuário não encontrado.")
 
         is_root_master = existing["username"] == "master"
+        if is_root_master and current_user["username"] != "master":
+            raise HTTPException(status_code=404, detail="Usuário não encontrado.")
         full_name = str(payload.get("full_name") or existing["full_name"]).strip()
         role = "master" if is_root_master else str(payload.get("role") or existing["role"]).strip().lower()
+        if role == "master" and not is_root_master:
+            raise HTTPException(status_code=422, detail="O perfil master é exclusivo do administrador do sistema.")
         active = True if is_root_master else bool(payload.get("active", bool(existing["active"])))
 
         if is_root_master:
@@ -1682,7 +1691,7 @@ def update_user(user_id: int, payload: dict = Body(...), _: dict = Depends(requi
         else:
             raw_perms = payload.get("permissions")
             if raw_perms is None:
-                perms = parse_user_permissions(role, existing["permissions_json"])
+                perms = parse_user_permissions(role, existing["permissions_json"], existing["username"])
             else:
                 perms = [m for m in raw_perms if m in ALL_MODULES] or ["pdv"]
 
@@ -1713,7 +1722,7 @@ def update_user(user_id: int, payload: dict = Body(...), _: dict = Depends(requi
             "full_name": row["full_name"],
             "role": row["role"],
             "active": bool(row["active"]),
-            "permissions": parse_user_permissions(row["role"], row["permissions_json"]),
+            "permissions": parse_user_permissions(row["role"], row["permissions_json"], row["username"]),
             "created_at": row["created_at"],
         }
 
@@ -1723,6 +1732,8 @@ def delete_user(user_id: int, current_user: dict = Depends(require_module("contr
     with db_session() as conn:
         existing = conn.execute("SELECT id, username FROM users WHERE id = ?", (user_id,)).fetchone()
         if not existing:
+            raise HTTPException(status_code=404, detail="Usuário não encontrado.")
+        if existing["username"] == "master" and current_user["username"] != "master":
             raise HTTPException(status_code=404, detail="Usuário não encontrado.")
         if existing["username"] == "master" or existing["id"] == current_user["id"]:
             raise HTTPException(status_code=422, detail="Não é permitido excluir o usuário Master ou a si mesmo.")
