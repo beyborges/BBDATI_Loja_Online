@@ -1,6 +1,12 @@
 import { apiFetch, brl, escapeHtml, formatChave, formatCnpj, renderQrSvg, showToast } from "../api.js";
 
 async function fetchSalePdfFile(sale) {
+  if (window.__MODAFISCAL_DEMO__) {
+    const { buildDemoSalePdf } = await import("../demo-pdf.js?v=20261211share1");
+    const blob = buildDemoSalePdf(sale);
+    const filename = `Previa_Cupom_${String(sale.numero).padStart(6, "0")}.pdf`;
+    return { blob, filename, file: new File([blob], filename, { type: "application/pdf" }) };
+  }
   const res = await fetch(`/api/sales/${sale.id}/pdf`, {
     credentials: "same-origin",
   });
@@ -25,11 +31,6 @@ function triggerBlobDownload(blob, filename) {
 }
 
 export async function downloadSalePdf(saleId) {
-  if (window.__MODAFISCAL_DEMO__) {
-    await openFiscalDocumentModal(saleId);
-    showToast("Use Imprimir Prévia e escolha Salvar como PDF no navegador.", "info");
-    return;
-  }
   try {
     const sale = await apiFetch(`/api/sales/${saleId}`);
     const { blob, filename } = await fetchSalePdfFile(sale);
@@ -51,7 +52,8 @@ function normalizeWhatsAppBrazil(raw) {
 }
 
 function buildWhatsAppMessage(sale) {
-  const docLabel = String(sale.modelo) === "65" ? "NFC-e (Cupom Fiscal)" : "NF-e";
+  const isPreview = window.__MODAFISCAL_DEMO__ || sale.status === "PREVISAO_EMITIDA";
+  const docLabel = isPreview ? "Prévia de cupom (sem valor fiscal)" : String(sale.modelo) === "65" ? "NFC-e (Cupom Fiscal)" : "NF-e";
   const itensTxt = (sale.items || [])
     .slice(0, 6)
     .map(
@@ -61,20 +63,16 @@ function buildWhatsAppMessage(sale) {
     .join("\n");
   const extra = (sale.items || []).length > 6 ? `\n... +${sale.items.length - 6} item(ns)` : "";
   return (
-    `Olá! Segue o comprovante fiscal da sua compra na *${sale.emitente.nome_fantasia}*:\n\n` +
+    `Olá! Segue ${isPreview ? "a prévia" : "o comprovante"} da sua compra na *${sale.emitente.nome_fantasia}*:\n\n` +
     `*Documento:* ${docLabel} nº ${String(sale.numero).padStart(6, "0")} (Série ${String(sale.serie).padStart(3, "0")})\n` +
     `*Total:* ${brl(sale.total)}\n` +
     `*Itens:*\n${itensTxt}${extra}\n\n` +
-    `*Chave de Acesso:*\n${formatChave(sale.chave_acesso)}\n\n` +
-    `Segue em anexo o PDF do documento fiscal.`
+    (isPreview ? "" : `*Chave de Acesso:*\n${formatChave(sale.chave_acesso)}\n\n`) +
+    `Segue em anexo o PDF ${isPreview ? "da prévia, sem valor fiscal" : "do documento fiscal"}.`
   );
 }
 
 export async function openWhatsAppSendModal(saleId) {
-  if (window.__MODAFISCAL_DEMO__) {
-    showToast("O envio por WhatsApp não está disponível na demonstração pública.", "info");
-    return;
-  }
   const modalRoot = document.getElementById("modal-root");
   modalRoot.innerHTML = `
     <div class="modal-backdrop">
@@ -92,12 +90,13 @@ export async function openWhatsAppSendModal(saleId) {
     return;
   }
 
-  const docLabel = String(sale.modelo) === "65" ? "NFC-e 65" : "NF-e 55";
+  const docLabel = window.__MODAFISCAL_DEMO__ ? "prévia do cupom" : String(sale.modelo) === "65" ? "NFC-e 65" : "NF-e 55";
   const defaultMsg = buildWhatsAppMessage(sale);
+  const canSharePdf = Boolean(navigator.share && navigator.canShare?.({ files: [new File(["pdf"], "cupom.pdf", { type: "application/pdf" })] }));
 
   modalRoot.innerHTML = `
-    <div class="modal-backdrop" id="wa-modal-backdrop">
-      <div class="modal-box" style="max-width:520px;">
+    <div class="modal-backdrop whatsapp-modal-backdrop" id="wa-modal-backdrop">
+      <div class="modal-box whatsapp-modal-box" style="max-width:520px;">
         <div class="modal-head">
           <div>
             <strong>Enviar ${docLabel} nº ${String(sale.numero).padStart(6, "0")} por WhatsApp</strong>
@@ -107,22 +106,23 @@ export async function openWhatsAppSendModal(saleId) {
         <form id="wa-form">
           <div class="modal-body">
             <div class="alert alert-info">
-              Ao confirmar, o sistema gera o <strong>PDF oficial do cupom/nota</strong> e abre o WhatsApp logado no seu dispositivo/navegador para o número informado.
+              ${window.__MODAFISCAL_DEMO__ ? "Esta é uma prévia de demonstração sem valor fiscal. " : ""}
+              Gere o PDF e escolha o WhatsApp no compartilhamento do celular. No computador, baixe o PDF e anexe-o à conversa aberta pelo sistema.
             </div>
 
             <div class="grid-2">
-              <div class="form-group">
-                <label for="wa-phone">Número do Celular / WhatsApp (com DDD) *</label>
-                <input id="wa-phone" class="mono" type="text" placeholder="(11) 99999-8888" autocomplete="tel" required />
-                <div class="form-hint">Ex.: (11) 98765-4321 ou 5511987654321</div>
+              <div class="form-group" id="wa-phone-group" style="${canSharePdf ? "display:none;" : ""}">
+                <label for="wa-phone">Número do WhatsApp ${canSharePdf ? "(para abrir conversa pelo número)" : "(com DDD) *"}</label>
+                <input id="wa-phone" class="mono" type="text" placeholder="(11) 99999-8888" autocomplete="tel" ${canSharePdf ? "" : "required"} />
+                <div class="form-hint">No compartilhamento do celular, escolha o contato no WhatsApp.</div>
               </div>
               <div class="form-group">
                 <label for="wa-channel">Canal de Envio</label>
                 <select id="wa-channel">
-                  <option value="web" selected>WhatsApp Web (direto no navegador)</option>
-                  <option value="app">App WhatsApp (Celular / Desktop)</option>
+                  ${canSharePdf ? '<option value="app" selected>Compartilhar PDF no celular</option>' : ""}
+                  <option value="web">Abrir conversa pelo número</option>
                 </select>
-                <div class="form-hint">Usa a sessão logada no navegador ou aparelho</div>
+                <div class="form-hint">O envio é concluído no WhatsApp pelo usuário.</div>
               </div>
             </div>
 
@@ -135,7 +135,7 @@ export async function openWhatsAppSendModal(saleId) {
           </div>
           <div class="modal-foot">
             <button type="button" class="btn btn-outline" id="wa-cancel">Cancelar</button>
-            <button type="submit" class="btn btn-emerald" id="wa-submit">Gerar PDF e Enviar por WhatsApp</button>
+            <button type="submit" class="btn btn-emerald" id="wa-submit">${canSharePdf ? "Gerar e Compartilhar PDF" : "Gerar PDF e Abrir WhatsApp"}</button>
           </div>
         </form>
       </div>
@@ -150,12 +150,20 @@ export async function openWhatsAppSendModal(saleId) {
   });
 
   const phoneInput = modalRoot.querySelector("#wa-phone");
-  phoneInput.focus();
+  const channelInput = modalRoot.querySelector("#wa-channel");
+  channelInput.addEventListener("change", () => {
+    phoneInput.required = channelInput.value === "web";
+    modalRoot.querySelector("#wa-phone-group").style.display = channelInput.value === "app" ? "none" : "";
+    modalRoot.querySelector("#wa-submit").textContent = channelInput.value === "app"
+      ? "Gerar e Compartilhar PDF"
+      : "Gerar PDF e Abrir WhatsApp";
+  });
 
   modalRoot.querySelector("#wa-form").addEventListener("submit", async (e) => {
     e.preventDefault();
+    const channel = channelInput.value;
     const phoneDigits = normalizeWhatsAppBrazil(phoneInput.value);
-    if (phoneDigits.length < 12 || phoneDigits.length > 13) {
+    if (channel === "web" && (phoneDigits.length < 12 || phoneDigits.length > 13)) {
       showToast("Informe um número de celular válido com DDD (10 ou 11 dígitos).", "error");
       phoneInput.focus();
       return;
@@ -164,7 +172,6 @@ export async function openWhatsAppSendModal(saleId) {
     const submitBtn = modalRoot.querySelector("#wa-submit");
     const statusBox = modalRoot.querySelector("#wa-status");
     const customMsg = modalRoot.querySelector("#wa-msg").value;
-    const channel = modalRoot.querySelector("#wa-channel").value;
 
     submitBtn.disabled = true;
     submitBtn.textContent = "Gerando PDF...";
@@ -172,48 +179,43 @@ export async function openWhatsAppSendModal(saleId) {
     try {
       const { blob, filename, file } = await fetchSalePdfFile(sale);
 
-      // 1. Mobile / Web Share API Level 2 with PDF file directly attached (when channel = app)
-      if (channel === "app" && navigator.canShare && navigator.canShare({ files: [file] })) {
+      if (channel === "app") {
         try {
           await navigator.share({
             files: [file],
             title: `${docLabel} - ${sale.emitente.nome_fantasia}`,
             text: customMsg,
           });
-          showToast("Compartilhamento do PDF concluído!", "success");
+          showToast("PDF compartilhado com o aplicativo escolhido.", "success");
           closeModal();
           return;
         } catch (shareErr) {
           if (shareErr?.name === "AbortError") {
-            submitBtn.disabled = false;
-            submitBtn.textContent = "Gerar PDF e Enviar por WhatsApp";
             return;
           }
-          // Fall through to download + wa.me
+          triggerBlobDownload(blob, filename);
+          statusBox.innerHTML = `<div class="alert alert-warn">Não foi possível abrir o compartilhamento. O PDF foi baixado; abra o WhatsApp e anexe o arquivo ${escapeHtml(filename)}.</div>`;
+          return;
         }
       }
 
-      // 2. WhatsApp Web (web.whatsapp.com/send) or App (wa.me):
-      // Download the generated PDF file & open the conversation directly with prefilled message
+      // Browsers cannot attach a local file to a WhatsApp Web conversation automatically.
       triggerBlobDownload(blob, filename);
-      const waUrl =
-        channel === "web"
-          ? `https://web.whatsapp.com/send?phone=${phoneDigits}&text=${encodeURIComponent(customMsg)}`
-          : `https://wa.me/${phoneDigits}?text=${encodeURIComponent(customMsg)}`;
+      const waUrl = `https://wa.me/${phoneDigits}?text=${encodeURIComponent(customMsg)}`;
       window.open(waUrl, "_blank", "noopener");
 
       statusBox.innerHTML = `
         <div class="alert alert-success" style="margin-bottom:0;">
-          <strong>PDF gerado (${escapeHtml(filename)}) e ${channel === "web" ? "WhatsApp Web" : "WhatsApp"} aberto!</strong><br/>
-          O arquivo PDF foi baixado automaticamente para o seu dispositivo. Na conversa que abriu para <strong>+${escapeHtml(phoneDigits)}</strong>, basta anexar (ou arrastar) o PDF baixado e enviar.
+          <strong>PDF ${escapeHtml(filename)} baixado.</strong><br/>
+          <a href="${waUrl}" target="_blank" rel="noopener noreferrer">Abrir conversa +${escapeHtml(phoneDigits)}</a>, anexar o PDF baixado e tocar em enviar.
         </div>
       `;
-      showToast(`PDF gerado e ${channel === "web" ? "WhatsApp Web" : "WhatsApp"} aberto!`, "success");
+      showToast("PDF gerado. Anexe o arquivo na conversa do WhatsApp.", "success");
     } catch (err) {
       showToast(err.message || "Erro ao gerar PDF para WhatsApp.", "error");
     } finally {
       submitBtn.disabled = false;
-      submitBtn.textContent = "Gerar PDF e Enviar por WhatsApp";
+      submitBtn.textContent = channelInput.value === "app" ? "Gerar e Compartilhar PDF" : "Gerar PDF e Abrir WhatsApp";
     }
   });
 }

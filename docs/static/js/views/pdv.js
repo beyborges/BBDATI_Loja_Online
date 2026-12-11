@@ -1,5 +1,5 @@
 import { apiFetch, brl, escapeHtml, matchesProductQuery, showToast } from "../api.js";
-import { openFiscalDocumentModal, openWhatsAppSendModal } from "./receipt_modal.js";
+import { openFiscalDocumentModal, openWhatsAppSendModal } from "./receipt_modal.js?v=20261211share1";
 
 const PAYMENT_OPTIONS = [
   { code: "17", label: "PIX", desc: "Aprovação imediata" },
@@ -298,6 +298,7 @@ export async function renderPdv(container) {
           await Promise.all([loadTodaySales(), loadProductsAndConfig()]);
           draw();
           showToast(`Venda #${String(sale.numero).padStart(6, "0")} finalizada com sucesso!`, "success");
+          await openWhatsAppSendModal(sale.id);
         } catch (err) {
           showToast(err.message, "error");
           confirmBtn.disabled = false;

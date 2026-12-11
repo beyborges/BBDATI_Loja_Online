@@ -1,5 +1,5 @@
 import { apiFetch, brl, escapeHtml, formatCnpj } from "../api.js";
-import { openFiscalDocumentModal } from "./receipt_modal.js";
+import { openFiscalDocumentModal } from "./receipt_modal.js?v=20261211share1";
 
 const CRT_LABELS = {
   1: "Simples Nacional",

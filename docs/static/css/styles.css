@@ -866,15 +866,22 @@ tr:hover td {
   #pdv-search-tbody td:nth-child(3) { align-self: center; }
   #pdv-search-tbody td:nth-child(5) { width: auto !important; text-align: left !important; }
   #pdv-search-tbody td:nth-child(5) .pdv-add-btn { width: 100%; min-height: 44px; }
-  .payment-modal-backdrop {
+  .payment-modal-backdrop,
+  .whatsapp-modal-backdrop {
     align-items: flex-start;
     padding: 12px 12px calc(88px + env(safe-area-inset-bottom, 0px));
   }
-  .payment-modal-box { max-height: 100%; }
-  .payment-modal-box .modal-head { padding: 12px 14px; }
-  .payment-modal-box .modal-body { padding: 14px; }
-  .payment-modal-box .modal-foot { padding: 12px 14px; }
-  .payment-modal-box .modal-foot .btn { min-height: 44px; }
+  .payment-modal-box,
+  .whatsapp-modal-box { max-height: 100%; }
+  .payment-modal-box .modal-head,
+  .whatsapp-modal-box .modal-head { padding: 12px 14px; }
+  .payment-modal-box .modal-body,
+  .whatsapp-modal-box .modal-body { padding: 14px; }
+  .payment-modal-box .modal-foot,
+  .whatsapp-modal-box .modal-foot { padding: 12px 14px; flex-wrap: wrap; }
+  .payment-modal-box .modal-foot .btn,
+  .whatsapp-modal-box .modal-foot .btn { min-height: 44px; }
+  .whatsapp-modal-box .modal-foot #wa-submit { flex: 1; }
 }
 
 @media print {

@@ -28,6 +28,8 @@ O teste de certificado gera um arquivo PFX de teste. A aplicação valida certif
 
 Acesse [Loja Online — teste no navegador](https://beyborges.github.io/BBDATI_Loja_Online/) e use `master` / `Demo@2026`. Esta versão usa dados de exemplo. Cada visitante tem seu próprio banco de demonstração no armazenamento do navegador; alterações feitas em um computador não aparecem em outro. A autenticação da demonstração é local e não protege dados compartilhados. Não informe dados reais nem carregue certificados digitais.
 
+Após confirmar uma venda, abre-se a tela de envio do cupom. O PDF da demonstração é uma prévia sem valor fiscal. Em celulares compatíveis, o botão de compartilhar entrega o arquivo ao menu de compartilhamento do aparelho; escolha o WhatsApp, o contato e confirme o envio. No computador, o PDF é baixado e a conversa do WhatsApp é aberta com a mensagem pronta; anexe o arquivo manualmente.
+
 Para reconstruir os arquivos publicados em `docs/` após alterar a interface, execute `python scripts/build_pages_demo.py` e envie as alterações ao GitHub. O site usa a pasta `docs/` da branch `main` como origem do GitHub Pages.
 
 ### Servidor de teste com backend

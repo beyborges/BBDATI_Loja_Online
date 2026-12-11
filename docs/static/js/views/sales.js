@@ -1,5 +1,5 @@
 import { apiFetch, brl, escapeHtml, formatChave, showToast } from "../api.js";
-import { downloadSalePdf, openFiscalDocumentModal, openWhatsAppSendModal } from "./receipt_modal.js";
+import { downloadSalePdf, openFiscalDocumentModal, openWhatsAppSendModal } from "./receipt_modal.js?v=20261211share1";
 
 export async function renderSales(container) {
   container.innerHTML = `<div class="card">Carregando histórico de cupons e notas fiscais...</div>`;
