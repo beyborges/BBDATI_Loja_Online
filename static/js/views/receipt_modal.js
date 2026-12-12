@@ -136,6 +136,7 @@ export async function openWhatsAppSendModal(saleId, fiscalNotice = null) {
           </div>
           <div class="modal-foot">
             <button type="button" class="btn btn-outline" id="wa-cancel">Cancelar</button>
+            <button type="button" class="btn btn-outline" id="wa-print">Imprimir</button>
             <button type="submit" class="btn btn-emerald" id="wa-submit">${canSharePdf ? "Gerar e Compartilhar PDF" : "Gerar PDF e Abrir WhatsApp"}</button>
           </div>
         </form>
@@ -146,6 +147,10 @@ export async function openWhatsAppSendModal(saleId, fiscalNotice = null) {
   const closeModal = () => (modalRoot.innerHTML = "");
   modalRoot.querySelector("#wa-close").addEventListener("click", closeModal);
   modalRoot.querySelector("#wa-cancel").addEventListener("click", closeModal);
+  modalRoot.querySelector("#wa-print").addEventListener("click", () => {
+    renderModal(modalRoot, sale);
+    window.print();
+  });
   modalRoot.querySelector("#wa-modal-backdrop").addEventListener("click", (e) => {
     if (e.target.id === "wa-modal-backdrop") closeModal();
   });
@@ -276,6 +281,7 @@ export async function openFiscalDocumentModal(saleId) {
 function renderModal(modalRoot, sale) {
   let activeTab = "danfe";
   const isNfce = sale.modelo === "65";
+  const isAuthorized = sale.status === "AUTORIZADA" || sale.status === "AUTORIZADA_HOMOLOG";
 
   const draw = () => {
     modalRoot.innerHTML = `
@@ -283,7 +289,7 @@ function renderModal(modalRoot, sale) {
         <div class="modal-box">
           <div class="modal-head">
             <div>
-              <strong>${isNfce ? "Prévia NFC-e (Modelo 65)" : "Prévia NF-e (Modelo 55)"}</strong>
+              <strong>${isAuthorized ? "Documento" : "Prévia"} ${isNfce ? "NFC-e (Modelo 65)" : "NF-e (Modelo 55)"}</strong>
               <span class="badge ${sale.status === "CANCELADA" ? "badge-danger" : sale.status.startsWith("AUTORIZADA") ? "badge-success" : "badge-warn"}" style="margin-left:8px;">
                 ${sale.status === "CANCELADA" ? "CANCELADA" : sale.status.startsWith("AUTORIZADA") ? "AUTORIZADA SEFAZ" : "PRÉVIA / NÃO TRANSMITIDA"}
               </span>
@@ -293,7 +299,7 @@ function renderModal(modalRoot, sale) {
           <div class="modal-body">
             <div class="tabs">
               <button class="tab-btn ${activeTab === "danfe" ? "active" : ""}" data-tab="danfe">
-                ${isNfce ? "Prévia Térmica 80mm" : "Prévia Retrato (NF-e 55)"}
+                ${isNfce ? `${isAuthorized ? "Cupom" : "Prévia"} Térmica 80mm` : `${isAuthorized ? "Documento" : "Prévia"} Retrato (NF-e 55)`}
               </button>
               <button class="tab-btn ${activeTab === "xml" ? "active" : ""}" data-tab="xml">
                 XML Layout 4.00 + NT 2025.002 (IBS/CBS)
@@ -312,7 +318,7 @@ function renderModal(modalRoot, sale) {
                 : ""
             }
             <button type="button" class="btn btn-emerald" id="doc-whatsapp">Enviar WhatsApp</button>
-            <button class="btn btn-primary" id="doc-print">Imprimir Prévia</button>
+            <button class="btn btn-primary" id="doc-print">Imprimir ${isAuthorized ? "Documento" : "Prévia"}</button>
           </div>
         </div>
       </div>
