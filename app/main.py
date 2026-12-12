@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import base64
+import csv
+import io
 import json
 import os
+import zipfile
 from contextlib import asynccontextmanager
 from datetime import date, datetime
 from pathlib import Path
@@ -750,6 +753,125 @@ def get_reports(
                 "caixas": registers,
             },
         }
+
+
+def _accounting_sales(conn, start_date: str, end_date: str) -> list[dict[str, Any]]:
+    return [dict(row) for row in conn.execute(
+        """SELECT id, created_at, modelo, serie, numero, chave_acesso, status,
+                  ambiente, protocolo, dest_nome, dest_doc, subtotal, desconto,
+                  total, total_icms, total_pis, total_cofins, total_ibs,
+                  total_cbs, total_aprox_tributos, cancelado_em
+           FROM sales WHERE substr(created_at, 1, 10) BETWEEN ? AND ?
+           ORDER BY created_at DESC, id DESC""",
+        (start_date, end_date),
+    ).fetchall()]
+
+
+def _accounting_summary(sales: list[dict[str, Any]]) -> dict[str, Any]:
+    authorized = [s for s in sales if s["status"] in ("AUTORIZADA", "AUTORIZADA_HOMOLOG")]
+    previews = [s for s in sales if s["status"] == "PREVISAO_EMITIDA"]
+    canceled = [s for s in sales if s["status"] == "CANCELADA"]
+    return {
+        "total_documentos": len(sales),
+        "autorizados_producao": sum(s["status"] == "AUTORIZADA" for s in authorized),
+        "autorizados_homologacao": sum(s["status"] == "AUTORIZADA_HOMOLOG" for s in authorized),
+        "previas": len(previews),
+        "cancelados": len(canceled),
+        "valor_autorizado_producao": round(sum(float(s["total"]) for s in authorized if s["status"] == "AUTORIZADA"), 2),
+        "valor_autorizado_homologacao": round(sum(float(s["total"]) for s in authorized if s["status"] == "AUTORIZADA_HOMOLOG"), 2),
+    }
+
+
+def _accounting_csv(headers: list[str], rows: list[list[Any]]) -> bytes:
+    output = io.StringIO(newline="")
+    writer = csv.writer(output, delimiter=";", lineterminator="\r\n")
+    writer.writerow(headers)
+    for row in rows:
+        writer.writerow([f"'{value}" if isinstance(value, str) and value.startswith(("=", "+", "-", "@")) else value for value in row])
+    return ("\ufeff" + output.getvalue()).encode("utf-8")
+
+
+@app.get("/api/accounting")
+def get_accounting(
+    start_date: str = Query(""),
+    end_date: str = Query(""),
+    _: dict = Depends(require_module("accounting")),
+):
+    start_date, end_date = _report_period(start_date, end_date)
+    with db_session() as conn:
+        sales = _accounting_sales(conn, start_date, end_date)
+    return {"periodo": {"inicio": start_date, "fim": end_date}, "resumo": _accounting_summary(sales), "documentos": sales}
+
+
+@app.get("/api/accounting/export")
+def export_accounting(
+    start_date: str = Query(""),
+    end_date: str = Query(""),
+    _: dict = Depends(require_module("accounting")),
+):
+    start_date, end_date = _report_period(start_date, end_date)
+    with db_session() as conn:
+        sales = _accounting_sales(conn, start_date, end_date)
+        ids = [s["id"] for s in sales]
+        items = []
+        payments = []
+        if ids:
+            marks = ",".join("?" for _ in ids)
+            items = [dict(row) for row in conn.execute(
+                f"""SELECT sale_id, n_item, codigo_interno, gtin, descricao, tamanho, cor,
+                           ncm, cest, cfop, quantidade, valor_unitario, desconto, valor_total,
+                           csosn_cst, valor_icms, valor_pis, valor_cofins, valor_ibs, valor_cbs
+                    FROM sale_items WHERE sale_id IN ({marks}) ORDER BY sale_id, n_item""", ids,
+            ).fetchall()]
+            payments = [dict(row) for row in conn.execute(
+                f"""SELECT sale_id, t_pag, descricao_pag, valor FROM sale_payments
+                    WHERE sale_id IN ({marks}) ORDER BY sale_id, id""", ids,
+            ).fetchall()]
+        authorized_xml = [dict(row) for row in conn.execute(
+            """SELECT id, modelo, chave_acesso, status, xml_conteudo FROM sales
+               WHERE substr(created_at, 1, 10) BETWEEN ? AND ?
+                 AND status IN ('AUTORIZADA', 'AUTORIZADA_HOMOLOG')
+               ORDER BY id""", (start_date, end_date),
+        ).fetchall()]
+        cash_movements = [dict(row) for row in conn.execute(
+            """SELECT register_id, sale_id, created_at, movement_type, payment_method,
+                      description, user_name, amount
+               FROM cash_movements WHERE substr(created_at, 1, 10) BETWEEN ? AND ?
+               ORDER BY created_at, id""", (start_date, end_date),
+        ).fetchall()]
+
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
+        sale_columns = ["id", "created_at", "modelo", "serie", "numero", "chave_acesso", "status", "ambiente", "protocolo", "dest_nome", "dest_doc", "subtotal", "desconto", "total", "total_icms", "total_pis", "total_cofins", "total_ibs", "total_cbs", "total_aprox_tributos", "cancelado_em"]
+        item_columns = ["sale_id", "n_item", "codigo_interno", "gtin", "descricao", "tamanho", "cor", "ncm", "cest", "cfop", "quantidade", "valor_unitario", "desconto", "valor_total", "csosn_cst", "valor_icms", "valor_pis", "valor_cofins", "valor_ibs", "valor_cbs"]
+        pay_columns = ["sale_id", "t_pag", "descricao_pag", "valor"]
+        cash_columns = ["register_id", "sale_id", "created_at", "movement_type", "payment_method", "description", "user_name", "amount"]
+        bundle.writestr("vendas.csv", _accounting_csv(sale_columns, [[row.get(key, "") for key in sale_columns] for row in sales]))
+        bundle.writestr("itens.csv", _accounting_csv(item_columns, [[row.get(key, "") for key in item_columns] for row in items]))
+        bundle.writestr("pagamentos.csv", _accounting_csv(pay_columns, [[row.get(key, "") for key in pay_columns] for row in payments]))
+        bundle.writestr("caixa_movimentacoes.csv", _accounting_csv(cash_columns, [[row.get(key, "") for key in cash_columns] for row in cash_movements]))
+        for sale in authorized_xml:
+            folder = "xml_producao" if sale["status"] == "AUTORIZADA" else "xml_homologacao"
+            filename = f"{folder}/{'NFCe' if sale['modelo'] == '65' else 'NFe'}_{sale['chave_acesso']}.xml"
+            bundle.writestr(filename, sale["xml_conteudo"])
+        summary = _accounting_summary(sales)
+        notes = (
+            f"EXPORTAÇÃO CONTÁBIL - {start_date} a {end_date}\n"
+            f"Autorizados em produção: {summary['autorizados_producao']}\n"
+            f"Autorizados em homologação: {summary['autorizados_homologacao']} (sem valor fiscal)\n"
+            f"Prévias: {summary['previas']} (não transmitidas)\n"
+            f"Cancelados: {summary['cancelados']}\n\n"
+            "vendas.csv inclui todos os documentos e seus status. itens.csv, pagamentos.csv e caixa_movimentacoes.csv se relacionam pelo sale_id.\n"
+            "Os XMLs incluídos são os assinados armazenados pelo sistema; o protocolo consta em vendas.csv.\n"
+            "Este pacote não contém o XML completo nfeProc com protNFe nem eventos XML de cancelamento.\n"
+            "Confirme com o escritório se esses arquivos atendem à importação contábil pretendida.\n"
+        )
+        bundle.writestr("LEIA-ME.txt", notes.encode("utf-8"))
+    return Response(
+        content=archive.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="Contabeis_{start_date}_{end_date}.zip"', "Cache-Control": "no-store"},
+    )
 
 
 # ── Products & Grade Variations ────────────────────────────────────────────────

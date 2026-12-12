@@ -23,6 +23,7 @@ ALL_MODULES: list[str] = [
     "products",
     "sales",
     "reports",
+    "accounting",
     "settings",
     "controle",
 ]
@@ -34,6 +35,7 @@ MODULE_DEFINITIONS: list[dict[str, str]] = [
     {"id": "products", "label": "Cadastro de Produtos", "description": "Catálogo de roupas, grade, campos fiscais e validador Sefaz"},
     {"id": "sales", "label": "Cupons & Notas", "description": "Histórico NFC-e/NF-e, XML, PDF, WhatsApp e cancelamentos"},
     {"id": "reports", "label": "Relatório", "description": "Vendas e movimentações do caixa por período, com impressão"},
+    {"id": "accounting", "label": "Contábeis", "description": "Consulta por período e exportação de dados para a contabilidade"},
     {"id": "settings", "label": "Emitente & Regime", "description": "Dados fiscais da loja, CRT, CSC e séries"},
     {"id": "controle", "label": "Controle de Usuários", "description": "Cadastro de usuários, senhas e permissões por módulo"},
 ]

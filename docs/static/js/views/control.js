@@ -1,10 +1,10 @@
-import { apiFetch, escapeHtml, showToast } from "../api.js?v=20261212report1";
+import { apiFetch, escapeHtml, showToast } from "../api.js?v=20261212account1";
 
 const ROLE_PRESETS = {
   operador: ["pdv", "caixa"],
   vendedor: ["pdv", "products"],
-  gerente: ["dashboard", "pdv", "caixa", "products", "sales", "reports"],
-  contabil: ["dashboard", "products", "sales", "reports", "settings"],
+  gerente: ["dashboard", "pdv", "caixa", "products", "sales", "reports", "accounting"],
+  contabil: ["dashboard", "products", "sales", "reports", "accounting", "settings"],
 };
 
 export async function renderControl(container, currentUser) {

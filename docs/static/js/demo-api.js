@@ -3,7 +3,7 @@
 
 const DATA_KEY = "modafiscal-pages-demo-v1";
 const SESSION_KEY = "modafiscal-pages-session-v1";
-const MODULES = ["dashboard", "pdv", "caixa", "products", "sales", "reports", "settings", "controle"];
+const MODULES = ["dashboard", "pdv", "caixa", "products", "sales", "reports", "accounting", "settings", "controle"];
 const PAYMENT = { "01": "Dinheiro", "03": "Cartão de Crédito", "04": "Cartão de Débito", "17": "PIX", "99": "Outros" };
 let databasePromise;
 
@@ -20,6 +20,10 @@ async function database() {
       if (saved?.products && saved?.users && saved?.sales) {
         if (!saved.modules?.some((module) => module.id === "reports")) {
           saved.modules = [...(saved.modules || []), { id: "reports", label: "Relatório", description: "Vendas e caixa por período, com impressão" }];
+          save(saved);
+        }
+        if (!saved.modules?.some((module) => module.id === "accounting")) {
+          saved.modules = [...(saved.modules || []), { id: "accounting", label: "Contábeis", description: "Consulta e exportação de dados por período" }];
           save(saved);
         }
         const master = saved.users.find((user) => user.username === "master");
@@ -246,6 +250,13 @@ export async function demoApiFetch(path, options = {}) {
   if (route === "/api/fiscal/certificate") fail(422, "A demonstração online não aceita certificados digitais.");
   if (route === "/api/dashboard") { requireModule(user, "dashboard"); const period = reportPeriod(url.searchParams); return dashboard(db, period.inicio, period.fim); }
   if (route === "/api/reports") { requireModule(user, "reports"); return reports(db, url.searchParams); }
+  if (route === "/api/accounting") {
+    requireModule(user, "accounting");
+    const period = reportPeriod(url.searchParams);
+    const documents = db.sales.filter((sale) => sale.created_at.slice(0, 10) >= period.inicio && sale.created_at.slice(0, 10) <= period.fim).map(({ xml_conteudo, items, payments, emitente, ...sale }) => sale);
+    const authorized = documents.filter((sale) => sale.status === "AUTORIZADA" || sale.status === "AUTORIZADA_HOMOLOG");
+    return { periodo: period, resumo: { total_documentos: documents.length, autorizados_producao: authorized.filter((sale) => sale.status === "AUTORIZADA").length, autorizados_homologacao: authorized.filter((sale) => sale.status === "AUTORIZADA_HOMOLOG").length, previas: documents.filter((sale) => sale.status === "PREVISAO_EMITIDA").length, cancelados: documents.filter((sale) => sale.status === "CANCELADA").length, valor_autorizado_producao: 0, valor_autorizado_homologacao: 0 }, documentos: clone(documents) };
+  }
   if (route === "/api/products/validate" && method === "POST") { requireModule(user, "products"); return productValidation(body); }
   if (route === "/api/products") {
     requireModule(user, "products", "pdv");

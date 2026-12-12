@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import io
 import os
 import sqlite3
 import socket
@@ -13,6 +14,7 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -638,6 +640,45 @@ $cert = $req.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-1), [DateTimeOffset
         self.assertEqual(status_invalid, 422)
         status_unauth, _ = self._req("GET", "/api/reports")
         self.assertEqual(status_unauth, 401)
+
+    def test_11_accounting_export_filters_and_permissions(self):
+        status, login = self._req("POST", "/api/auth/login", {"username": "master", "password": "AnotherStrongMasterPassword@2026"})
+        self.assertEqual(status, 200)
+        headers = {"Authorization": f"Bearer {login['token']}"}
+        with sqlite3.connect(self.db_path) as conn:
+            row = conn.execute("SELECT id FROM sales WHERE status != 'CANCELADA' ORDER BY id LIMIT 1").fetchone()
+            self.assertIsNotNone(row)
+            conn.execute("UPDATE sales SET status = 'AUTORIZADA_HOMOLOG', protocolo = 'TESTE123', xml_conteudo = '<NFe><Signature>teste</Signature></NFe>', created_at = datetime('now', 'localtime') WHERE id = ?", (row[0],))
+        conn.close()
+        status_list, accounting = self._req("GET", "/api/accounting", headers=headers)
+        self.assertEqual(status_list, 200)
+        self.assertGreaterEqual(accounting["resumo"]["autorizados_homologacao"], 1)
+        self.assertTrue(any(s["id"] == row[0] for s in accounting["documentos"]))
+        empty_status, empty = self._req("GET", "/api/accounting?start_date=2099-01-01&end_date=2099-01-31", headers=headers)
+        self.assertEqual(empty_status, 200)
+        self.assertEqual(empty["resumo"]["total_documentos"], 0)
+        request = urllib.request.Request(f"{self.base_url}/api/accounting/export", headers=headers)
+        with urllib.request.urlopen(request, timeout=10) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.headers["Content-Type"], "application/zip")
+            archive = zipfile.ZipFile(io.BytesIO(response.read()))
+        names = archive.namelist()
+        self.assertIn("vendas.csv", names)
+        self.assertIn("itens.csv", names)
+        self.assertIn("pagamentos.csv", names)
+        self.assertIn("caixa_movimentacoes.csv", names)
+        self.assertIn("LEIA-ME.txt", names)
+        self.assertTrue(any(name.startswith("xml_homologacao/") for name in names))
+        self.assertFalse(any(name.endswith(".pfx") or name.endswith(".p12") for name in names))
+        self.assertTrue(archive.read("vendas.csv").startswith(b"\xef\xbb\xbf"))
+        invalid_status, _ = self._req("GET", "/api/accounting?start_date=2026-12-31&end_date=2026-12-01", headers=headers)
+        self.assertEqual(invalid_status, 422)
+        unauth_status, _ = self._req("GET", "/api/accounting")
+        self.assertEqual(unauth_status, 401)
+        operator_status, operator = self._req("POST", "/api/auth/login", {"username": "caixa1", "password": "Senha@123"})
+        self.assertEqual(operator_status, 200)
+        forbidden_status, _ = self._req("GET", "/api/accounting", headers={"Authorization": f"Bearer {operator['token']}"})
+        self.assertEqual(forbidden_status, 403)
 
 
 if __name__ == "__main__":
