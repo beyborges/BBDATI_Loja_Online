@@ -7,6 +7,7 @@ if (!is_array($cfg)) throw new RuntimeException('Private input missing.');
 $db = new PDO('mysql:host=127.0.0.1;dbname=bbdati;charset=utf8mb4',
     $cfg['root_user'], $cfg['root_password'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $db->exec((string) file_get_contents(__DIR__ . '/controle_loja_schema.sql'));
+$db->exec((string) file_get_contents(__DIR__ . '/client_plan_sistema.sql'));
 
 foreach ([
     'bbdati_loja_admin' => $cfg['admin_password'],
