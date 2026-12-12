@@ -106,11 +106,16 @@ def delete_session(token: str) -> None:
         conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
 
 
+def session_cookie_name(request: Request) -> str:
+    slug = getattr(request.state, "tenant_slug", "")
+    return f"modafiscal_token_{slug}" if slug else "modafiscal_token"
+
+
 def _extract_token(request: Request) -> Optional[str]:
     auth_header = request.headers.get("Authorization", "")
     if auth_header.startswith("Bearer "):
         return auth_header[7:].strip()
-    cookie_token = request.cookies.get("modafiscal_token")
+    cookie_token = request.cookies.get(session_cookie_name(request))
     if cookie_token:
         return cookie_token.strip()
     return None

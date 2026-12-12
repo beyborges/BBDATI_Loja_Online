@@ -28,6 +28,7 @@ from app.auth import (
     hash_password,
     parse_user_permissions,
     require_module,
+    session_cookie_name,
     verify_password,
 )
 from app.cert_manager import inspect_pfx_certificate, protect_cert_password, unprotect_cert_password
@@ -252,7 +253,7 @@ def login(payload: LoginRequest, response: Response, request: Request):
 
     token, expires_at = create_session(user["id"])
     response.set_cookie(
-        key="modafiscal_token",
+        key=session_cookie_name(request),
         value=token,
         httponly=True,
         samesite="lax",
@@ -276,7 +277,7 @@ def login(payload: LoginRequest, response: Response, request: Request):
 @app.post("/api/auth/logout")
 def logout(response: Response, request: Request, user: dict = Depends(get_current_user)):
     delete_session(user["token"])
-    response.delete_cookie("modafiscal_token", path=request.scope.get("root_path", "") + "/")
+    response.delete_cookie(session_cookie_name(request), path=request.scope.get("root_path", "") + "/")
     return {"ok": True}
 
 

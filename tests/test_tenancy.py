@@ -98,8 +98,12 @@ else:
                 self.assertEqual(headers.get_content_type(), "application/manifest+json")
                 status, _, _ = request("GET", "/alpha/static/js/api.js")
                 self.assertEqual(status, 200)
-                status, alpha_login, _ = request("POST", "/alpha/api/auth/login", {"username": "master", "password": "TenantPassword@2026"})
+                status, alpha_login, login_headers = request("POST", "/alpha/api/auth/login", {"username": "master", "password": "TenantPassword@2026"})
                 self.assertEqual(status, 200)
+                self.assertIn("modafiscal_token_alpha=", login_headers.get("Set-Cookie", ""))
+                status, alpha_user, _ = request("GET", "/alpha/api/auth/me", headers={
+                    "Cookie": f"modafiscal_token=stale; modafiscal_token_alpha={alpha_login['token']}"})
+                self.assertEqual((status, alpha_user.get("username")), (200, "master"))
                 status, _, _ = request("GET", "/beta/api/auth/me", headers={"Authorization": "Bearer " + alpha_login["token"]})
                 self.assertEqual(status, 401)
                 self.assertTrue((root / "tenants" / "alpha" / "lojafiscal.db").exists())
