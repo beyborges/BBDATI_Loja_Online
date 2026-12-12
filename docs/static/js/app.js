@@ -1,5 +1,5 @@
 import { apiFetch, escapeHtml, showToast } from "./api.js?v=20261212tenant1";
-import { renderLogin } from "./views/login.js?v=20261212tenant1";
+import { renderLogin } from "./views/login.js?v=20261212brand1";
 import { renderDashboard } from "./views/dashboard.js?v=20261212tenant1";
 import { renderProducts } from "./views/products.js?v=20261211";
 import { renderPdv } from "./views/pdv.js?v=20261212tenant1";
@@ -9,6 +9,23 @@ import { renderReports } from "./views/reports.js?v=20261212tenant1";
 import { renderAccounting } from "./views/accounting.js?v=20261212tenant1";
 import { renderSettings } from "./views/settings.js?v=20261212tenant1";
 import { renderControl } from "./views/control.js?v=20261212tenant1";
+
+let storeName = "ModaFiscal ERP";
+
+async function loadStoreIdentity() {
+  if (window.__MODAFISCAL_DEMO__) return;
+  try {
+    const info = await apiFetch("/api/activation/status");
+    const company = String(info.company || "").trim();
+    if (!company) return;
+    storeName = company;
+    document.title = `${company} — Loja Online`;
+    document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute("content", company);
+    document.querySelector('link[rel="manifest"]')?.setAttribute("href", "manifest.webmanifest");
+  } catch {
+    // A instalação local e a demonstração usam a identidade padrão.
+  }
+}
 
 const ICONS = {
   dashboard: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>`,
@@ -150,6 +167,7 @@ function ensureAllowedRoute() {
 }
 
 async function bootstrap() {
+  await loadStoreIdentity();
   try {
     currentUser = await apiFetch("/api/auth/me");
     ensureAllowedRoute();
@@ -166,7 +184,7 @@ function showLoginScreen() {
     currentRoute = "dashboard";
     ensureAllowedRoute();
     renderShell();
-  });
+  }, storeName);
 }
 
 function navigate(route) {
@@ -187,7 +205,7 @@ function renderShell() {
         <div class="sidebar-brand">
           <div class="brand-mark">MF</div>
           <div>
-            <div class="title">ModaFiscal ERP</div>
+            <div class="title">${escapeHtml(storeName)}</div>
             <div class="subtitle">Vestuário &amp; SEFAZ SP</div>
           </div>
           <button class="menu-close" id="menu-close" type="button" aria-label="Fechar menu">×</button>

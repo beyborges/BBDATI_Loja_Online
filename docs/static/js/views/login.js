@@ -1,12 +1,12 @@
 import { apiFetch, showToast, escapeHtml } from "../api.js?v=20261212tenant1";
 
-export function renderLogin(container, onSuccess) {
+export function renderLogin(container, onSuccess, storeName = "ModaFiscal ERP") {
   container.innerHTML = `
     <div class="login-shell">
       <div class="login-hero">
         <div class="login-brand">
           <div class="brand-mark">MF</div>
-          <div>ModaFiscal ERP</div>
+          <div>${escapeHtml(storeName)}</div>
         </div>
         <div>
           <h1>Gestão de Venda de Roupas &amp; Prévia Fiscal</h1>

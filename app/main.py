@@ -182,6 +182,23 @@ def serve_service_worker():
                         headers={"Cache-Control": "no-store"})
 
 
+@app.get("/manifest.webmanifest")
+def tenant_manifest(request: Request):
+    if os.environ.get("LOJA_MULTI_TENANT") != "1":
+        raise HTTPException(status_code=404, detail="Recurso indisponível.")
+    company = str(request.state.license_info.get("company") or "Minha Loja")
+    return JSONResponse({
+        "id": "./", "name": company, "short_name": company[:24],
+        "description": f"Acesso à loja e ao PDV de {company}",
+        "start_url": "./", "scope": "./", "display": "standalone",
+        "background_color": "#fff9f0", "theme_color": "#ff9800", "lang": "pt-BR",
+        "icons": [
+            {"src": "static/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+            {"src": "static/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"},
+        ],
+    }, media_type="application/manifest+json", headers={"Cache-Control": "no-store"})
+
+
 class ActivateStoreRequest(BaseModel):
     code: str = Field(min_length=16, max_length=100)
     password: str = Field(min_length=12, max_length=128)
