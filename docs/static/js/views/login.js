@@ -1,4 +1,4 @@
-import { apiFetch, showToast, escapeHtml } from "../api.js?v=20261211server1";
+import { apiFetch, showToast, escapeHtml } from "../api.js?v=20261211preflight1";
 
 export function renderLogin(container, onSuccess) {
   container.innerHTML = `

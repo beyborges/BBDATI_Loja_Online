@@ -1452,8 +1452,29 @@ def transmit_sale_to_sefaz(
             raise HTTPException(status_code=404, detail="Cupom/Nota não encontrado.")
         if sale_row["status"] == "CANCELADA":
             raise HTTPException(status_code=409, detail="Documento cancelado não pode ser transmitido.")
+        if sale_row["status"] in ("AUTORIZADA", "AUTORIZADA_HOMOLOG"):
+            raise HTTPException(status_code=409, detail="Documento já autorizado pela SEFAZ; não retransmita.")
 
         sale = dict(sale_row)
+        cert_password_enc = protect_cert_password(pwd) or ""
+        try:
+            service_status = check_sefaz_status_servico(
+                cfg["cert_path"], cert_password_enc, cfg["cuf"], cfg["uf"],
+                str(sale["modelo"]), int(cfg["ambiente"]),
+            )
+        except Exception as err:
+            raise HTTPException(
+                status_code=503,
+                detail=f"Teste de conexão SEFAZ falhou. A venda permanece como prévia: {err}",
+            )
+        if service_status.get("cStat") != "107":
+            raise HTTPException(
+                status_code=503,
+                detail=("SEFAZ indisponível no teste de conexão "
+                        f"(cStat {service_status.get('cStat') or '-'}: "
+                        f"{service_status.get('xMotivo') or 'sem motivo'}). "
+                        "A venda permanece como prévia."),
+            )
         items = [
             dict(r)
             for r in conn.execute("SELECT * FROM sale_items WHERE sale_id = ? ORDER BY n_item", (sale_id,)).fetchall()
@@ -1466,7 +1487,10 @@ def transmit_sale_to_sefaz(
         now_dt = datetime.now()
         cnpj_digits = only_digits(cfg["cnpj"]).zfill(14)[:14]
         chave = sale["chave_acesso"]
-        if len(chave) != 44 or chave[6:20] != cnpj_digits:
+        if (len(chave) != 44 or chave[6:20] != cnpj_digits
+                or chave[20:22] != str(sale["modelo"])
+                or chave[22:25] != str(sale["serie"]).zfill(3)
+                or chave[25:34] != str(sale["numero"]).zfill(9)):
             chave, cnf = generate_access_key(
                 cfg["cuf"], cfg["cnpj"], sale["modelo"], sale["serie"], sale["numero"], dt=now_dt
             )
@@ -1482,11 +1506,11 @@ def transmit_sale_to_sefaz(
         fresh_xml = build_nfe_xml(cfg, sale_header, items, payments, cnf, dt=now_dt)
 
         try:
-            signed_xml = sign_nfe_xml(fresh_xml, cfg["cert_path"], protect_cert_password(pwd) or "", chave)
+            signed_xml = sign_nfe_xml(fresh_xml, cfg["cert_path"], cert_password_enc, chave)
             sefaz_res = transmit_nfe_sefaz(
                 signed_xml=signed_xml,
                 pfx_path=cfg["cert_path"],
-                cert_password_enc=protect_cert_password(pwd) or "",
+                cert_password_enc=cert_password_enc,
                 uf=cfg["uf"],
                 modelo=str(sale["modelo"]),
                 ambiente=int(cfg["ambiente"]),

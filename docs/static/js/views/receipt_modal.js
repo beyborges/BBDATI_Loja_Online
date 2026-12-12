@@ -72,7 +72,7 @@ function buildWhatsAppMessage(sale) {
   );
 }
 
-export async function openWhatsAppSendModal(saleId) {
+export async function openWhatsAppSendModal(saleId, fiscalNotice = null) {
   const modalRoot = document.getElementById("modal-root");
   modalRoot.innerHTML = `
     <div class="modal-backdrop">
@@ -105,6 +105,7 @@ export async function openWhatsAppSendModal(saleId) {
         </div>
         <form id="wa-form">
           <div class="modal-body">
+            ${fiscalNotice ? `<div class="alert ${fiscalNotice.authorized ? "alert-success" : "alert-warn"}" role="status"><strong>${fiscalNotice.authorized ? "Autorizada pela SEFAZ" : "Venda salva como prévia, sem autorização SEFAZ"}</strong><br>${escapeHtml(fiscalNotice.message)}</div>` : ""}
             <div class="alert alert-info">
               ${window.__MODAFISCAL_DEMO__ ? "Esta é uma prévia de demonstração sem valor fiscal. " : ""}
               Gere o PDF e escolha o WhatsApp no compartilhamento do celular. No computador, baixe o PDF e anexe-o à conversa aberta pelo sistema.

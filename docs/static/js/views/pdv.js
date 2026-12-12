@@ -1,5 +1,5 @@
 import { apiFetch, brl, escapeHtml, matchesProductQuery, showToast } from "../api.js";
-import { openFiscalDocumentModal, openWhatsAppSendModal, transmitSaleToSefaz } from "./receipt_modal.js?v=20261211server1";
+import { openFiscalDocumentModal, openWhatsAppSendModal, transmitSaleToSefaz } from "./receipt_modal.js?v=20261211preflight1";
 
 const PAYMENT_OPTIONS = [
   { code: "17", label: "PIX", desc: "Aprovação imediata" },
@@ -303,19 +303,24 @@ export async function renderPdv(container) {
             }),
           });
 
-          let sefazMsg = "";
+          let fiscalNotice = null;
           if (config?.has_certificate && config?.has_cert_password) {
             try {
               const tx = await apiFetch(`/api/sales/${sale.id}/transmit`, {
                 method: "POST",
                 body: JSON.stringify({}),
               });
-              sefazMsg = tx.authorized
-                ? ` • Autorizada SEFAZ (Prot. ${tx.nProt || "-"})`
-                : ` • SEFAZ cStat ${tx.cStat}: ${tx.xMotivo}`;
+              fiscalNotice = {
+                authorized: tx.authorized,
+                message: tx.authorized
+                  ? `Protocolo ${tx.nProt || "-"}.`
+                  : `cStat ${tx.cStat || "-"}: ${tx.xMotivo || "Documento rejeitado."}`,
+              };
             } catch (txErr) {
-              sefazMsg = ` • Prévia salva (SEFAZ: ${txErr.message})`;
+              fiscalNotice = { authorized: false, message: txErr.message };
             }
+          } else {
+            fiscalNotice = { authorized: false, message: "Certificado A1 ou senha indisponível para transmissão automática." };
           }
 
           close();
@@ -324,8 +329,8 @@ export async function renderPdv(container) {
           mode = "list";
           await Promise.all([loadTodaySales(), loadProductsAndConfig()]);
           draw();
-          showToast(`Venda #${String(sale.numero).padStart(6, "0")} finalizada!${sefazMsg}`, "success");
-          await openWhatsAppSendModal(sale.id);
+          showToast(`Venda #${String(sale.numero).padStart(6, "0")} salva. ${fiscalNotice.authorized ? "Autorizada pela SEFAZ." : "Confira a pendência fiscal na janela aberta."}`, fiscalNotice.authorized ? "success" : "error");
+          await openWhatsAppSendModal(sale.id, fiscalNotice);
         } catch (err) {
           showToast(err.message, "error");
           confirmBtn.disabled = false;
