@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import socket
 import subprocess
 import sys
@@ -334,6 +335,22 @@ class ModaFiscalTests(unittest.TestCase):
         )
         self.assertEqual(st_cls, 200)
         self.assertEqual(closed["status"], "FECHADO")
+        self.assertEqual(closed["closing_notes"], "Fechamento teste")
+
+        with sqlite3.connect(self.db_path) as conn:
+            before = conn.execute("SELECT COUNT(*) FROM sales").fetchone()[0]
+            next_number = conn.execute("SELECT prox_num_nfce FROM fiscal_config WHERE id=1").fetchone()[0]
+        st_blocked, blocked = self._req(
+            "POST", "/api/sales/emit",
+            {"modelo": "65", "dest_uf": "SP", "items": [{"product_id": 1, "quantidade": 1}],
+             "payments": [{"t_pag": "17", "valor": 10000.0}]},
+            headers=headers,
+        )
+        self.assertEqual(st_blocked, 409)
+        self.assertIn("Abra o caixa", blocked["detail"])
+        with sqlite3.connect(self.db_path) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM sales").fetchone()[0], before)
+            self.assertEqual(conn.execute("SELECT prox_num_nfce FROM fiscal_config WHERE id=1").fetchone()[0], next_number)
 
         st_reopen, reopened = self._req(
             "POST",
@@ -343,6 +360,18 @@ class ModaFiscalTests(unittest.TestCase):
         )
         self.assertEqual(st_reopen, 201)
         self.assertEqual(reopened["resumo"]["saldo_gaveta_dinheiro"], 150.0)
+        self.assertEqual(reopened["notes"], "Novo turno")
+        st_close_again, closed_again = self._req(
+            "POST", "/api/cash/close",
+            {"closing_balance_counted": 150.0, "notes": "Fechamento do novo turno"}, headers=headers,
+        )
+        self.assertEqual(st_close_again, 200)
+        self.assertEqual(closed_again["notes"], "Novo turno")
+        self.assertEqual(closed_again["closing_notes"], "Fechamento do novo turno")
+        st_status, status_body = self._req("GET", "/api/cash/status", headers=headers)
+        self.assertEqual(st_status, 200)
+        self.assertEqual(status_body["history"][0]["notes"], "Novo turno")
+        self._req("POST", "/api/cash/open", {"opening_balance": 150.0}, headers=headers)
 
         # 2. User control & module permissions
         st_ucreate, created_u = self._req(

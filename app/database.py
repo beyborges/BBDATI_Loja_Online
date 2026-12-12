@@ -244,6 +244,7 @@ CREATE TABLE IF NOT EXISTS cash_registers (
     closing_balance_expected REAL DEFAULT 0.0,
     closing_balance_counted REAL DEFAULT 0.0,
     notes TEXT DEFAULT '',
+    closing_notes TEXT DEFAULT '',
     status TEXT NOT NULL DEFAULT 'ABERTO', -- ABERTO | FECHADO
     FOREIGN KEY (opened_by_user_id) REFERENCES users(id),
     FOREIGN KEY (closed_by_user_id) REFERENCES users(id)
@@ -289,6 +290,24 @@ def init_db() -> None:
         user_cols = {row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
         if "permissions_json" not in user_cols:
             conn.execute("ALTER TABLE users ADD COLUMN permissions_json TEXT DEFAULT ''")
+        cash_cols = {row["name"] for row in conn.execute("PRAGMA table_info(cash_registers)").fetchall()}
+        if "closing_notes" not in cash_cols:
+            conn.execute("ALTER TABLE cash_registers ADD COLUMN closing_notes TEXT DEFAULT ''")
+            conn.execute("""
+                UPDATE cash_registers
+                SET closing_notes = notes,
+                    notes = COALESCE(NULLIF((
+                        SELECT description FROM cash_movements
+                        WHERE register_id = cash_registers.id AND movement_type = 'ABERTURA'
+                        ORDER BY id LIMIT 1
+                    ), 'Abertura de caixa'), '')
+                WHERE status = 'FECHADO' AND COALESCE(notes, '') != ''
+                  AND notes != COALESCE((
+                      SELECT description FROM cash_movements
+                      WHERE register_id = cash_registers.id AND movement_type = 'ABERTURA'
+                      ORDER BY id LIMIT 1
+                  ), 'Abertura de caixa')
+            """)
         # Clear only legacy reversible storage. A DPAPI value must survive restarts.
         conn.execute("UPDATE fiscal_config SET cert_password_enc = '' WHERE cert_password_enc != '' AND cert_password_enc NOT LIKE 'dpapi:%' AND cert_password_enc NOT LIKE 'fernet:%'")
         # Earlier versions created local protocol numbers and allowed a client-supplied

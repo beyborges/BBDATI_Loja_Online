@@ -8,6 +8,63 @@ const MOV_BADGE = {
   ESTORNO: "badge-danger",
 };
 
+export function openCashRegisterModal(onOpened = () => {}) {
+  const modalRoot = document.getElementById("modal-root");
+  modalRoot.innerHTML = `
+    <div class="modal-backdrop" id="cash-open-backdrop">
+      <div class="modal-box" style="max-width:460px;">
+        <div class="modal-head">
+          <strong>Abrir Caixa</strong>
+          <button type="button" class="btn btn-outline btn-sm" id="co-close">Fechar</button>
+        </div>
+        <form id="co-form">
+          <div class="modal-body">
+            <div class="form-group">
+              <label for="co-balance">Saldo Inicial / Fundo de Troco (R$) *</label>
+              <input id="co-balance" type="number" step="0.01" min="0" value="200.00" required />
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="co-notes">Observação da Abertura</label>
+              <input id="co-notes" type="text" maxlength="500" placeholder="Ex.: Turno manhã / Fundo de troco" />
+            </div>
+          </div>
+          <div class="modal-foot">
+            <button type="button" class="btn btn-outline" id="co-cancel">Cancelar</button>
+            <button type="submit" class="btn btn-emerald">Confirmar Abertura</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  `;
+  const close = () => (modalRoot.innerHTML = "");
+  modalRoot.querySelector("#co-close").addEventListener("click", close);
+  modalRoot.querySelector("#co-cancel").addEventListener("click", close);
+  modalRoot.querySelector("#cash-open-backdrop").addEventListener("click", (e) => {
+    if (e.target.id === "cash-open-backdrop") close();
+  });
+
+  modalRoot.querySelector("#co-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const submit = modalRoot.querySelector("#co-form button[type=submit]");
+    submit.disabled = true;
+    try {
+      await apiFetch("/api/cash/open", {
+        method: "POST",
+        body: JSON.stringify({
+          opening_balance: Number(modalRoot.querySelector("#co-balance").value || 0),
+          notes: modalRoot.querySelector("#co-notes").value.trim(),
+        }),
+      });
+      close();
+      showToast("Caixa aberto com sucesso!", "success");
+      await onOpened();
+    } catch (err) {
+      showToast(err.message, "error");
+      submit.disabled = false;
+    }
+  });
+}
+
 export async function renderCash(container) {
   container.innerHTML = `<div class="card">Carregando movimentações do caixa...</div>`;
 
@@ -15,61 +72,6 @@ export async function renderCash(container) {
 
   async function loadCash() {
     cashData = await apiFetch("/api/cash/status");
-  }
-
-  function openOpenRegisterModal() {
-    const modalRoot = document.getElementById("modal-root");
-    modalRoot.innerHTML = `
-      <div class="modal-backdrop" id="cash-open-backdrop">
-        <div class="modal-box" style="max-width:460px;">
-          <div class="modal-head">
-            <strong>Abrir Caixa</strong>
-            <button type="button" class="btn btn-outline btn-sm" id="co-close">Fechar</button>
-          </div>
-          <form id="co-form">
-            <div class="modal-body">
-              <div class="form-group">
-                <label for="co-balance">Saldo Inicial / Fundo de Troco (R$) *</label>
-                <input id="co-balance" type="number" step="0.01" min="0" value="200.00" required />
-              </div>
-              <div class="form-group" style="margin-bottom:0;">
-                <label for="co-notes">Observação</label>
-                <input id="co-notes" type="text" placeholder="Ex.: Turno manhã / Fundo de troco" />
-              </div>
-            </div>
-            <div class="modal-foot">
-              <button type="button" class="btn btn-outline" id="co-cancel">Cancelar</button>
-              <button type="submit" class="btn btn-emerald">Confirmar Abertura</button>
-            </div>
-          </form>
-        </div>
-      </div>
-    `;
-    const close = () => (modalRoot.innerHTML = "");
-    modalRoot.querySelector("#co-close").addEventListener("click", close);
-    modalRoot.querySelector("#co-cancel").addEventListener("click", close);
-    modalRoot.querySelector("#cash-open-backdrop").addEventListener("click", (e) => {
-      if (e.target.id === "cash-open-backdrop") close();
-    });
-
-    modalRoot.querySelector("#co-form").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      try {
-        await apiFetch("/api/cash/open", {
-          method: "POST",
-          body: JSON.stringify({
-            opening_balance: Number(modalRoot.querySelector("#co-balance").value || 0),
-            notes: modalRoot.querySelector("#co-notes").value.trim(),
-          }),
-        });
-        close();
-        showToast("Caixa aberto com sucesso!", "success");
-        await loadCash();
-        draw();
-      } catch (err) {
-        showToast(err.message, "error");
-      }
-    });
   }
 
   function openMovementModal(movType) {
@@ -306,6 +308,7 @@ export async function renderCash(container) {
                 <th>Caixa</th>
                 <th>Abertura</th>
                 <th>Fechamento</th>
+                <th>Observações</th>
                 <th>Saldo Inicial</th>
                 <th>Esperado Gaveta</th>
                 <th>Contado</th>
@@ -323,6 +326,7 @@ export async function renderCash(container) {
                           <td><strong>#${h.id}</strong></td>
                           <td>${escapeHtml(h.opened_at)}<div class="form-hint">${escapeHtml(h.opened_by_name)}</div></td>
                           <td>${escapeHtml(h.closed_at)}<div class="form-hint">${escapeHtml(h.closed_by_name)}</div></td>
+                          <td style="min-width:170px;">${h.notes ? `<div><strong>Abertura:</strong> ${escapeHtml(h.notes)}</div>` : ""}${h.closing_notes ? `<div><strong>Fechamento:</strong> ${escapeHtml(h.closing_notes)}</div>` : ""}${!h.notes && !h.closing_notes ? "—" : ""}</td>
                           <td>${brl(h.opening_balance)}</td>
                           <td>${brl(h.closing_balance_expected)}</td>
                           <td style="font-weight:700;">${brl(h.closing_balance_counted)}</td>
@@ -330,7 +334,7 @@ export async function renderCash(container) {
                         </tr>`;
                       })
                       .join("")
-                  : `<tr><td colspan="7" style="text-align:center;padding:22px;color:var(--text-muted);">Nenhum fechamento registrado ainda.</td></tr>`
+                  : `<tr><td colspan="8" style="text-align:center;padding:22px;color:var(--text-muted);">Nenhum fechamento registrado ainda.</td></tr>`
               }
             </tbody>
           </table>
@@ -338,7 +342,7 @@ export async function renderCash(container) {
       </div>
     `;
 
-    container.querySelector("#cash-open-btn")?.addEventListener("click", openOpenRegisterModal);
+    container.querySelector("#cash-open-btn")?.addEventListener("click", () => openCashRegisterModal(async () => { await loadCash(); draw(); }));
     container.querySelector("#cash-sup-btn")?.addEventListener("click", () => openMovementModal("SUPRIMENTO"));
     container.querySelector("#cash-san-btn")?.addEventListener("click", () => openMovementModal("SANGRIA"));
     container.querySelector("#cash-close-btn")?.addEventListener("click", () => openCloseRegisterModal(reg));

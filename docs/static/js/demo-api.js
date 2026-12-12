@@ -136,6 +136,7 @@ function saleList(db, query) {
 }
 
 function makeSale(db, input, user) {
+  if (!db.cash.open_register) fail(409, "Não há caixa aberto. Abra o caixa antes de realizar a venda.");
   if (db.config.ambiente === 1) fail(422, "Produção indisponível na demonstração.");
   if (input.emitir_como && input.emitir_como !== "PREVISAO_EMITIDA") fail(422, "A demonstração não autoriza documentos na SEFAZ.");
   if (!Array.isArray(input.items) || !input.items.length) fail(422, "Adicione produtos à venda.");
@@ -264,10 +265,10 @@ export async function demoApiFetch(path, options = {}) {
     if (register) for (const payment of sale.payments) register.movements.unshift({ id: Date.now() + Math.random(), register_id: register.id, sale_id: sale.id, user_id: user.id, user_name: user.full_name, movement_type: "ESTORNO", payment_method: payment.descricao_pag, description: `Estorno venda #${sale.numero}`, amount: -money(payment.valor - (payment.t_pag === "01" ? sale.troco : 0)), created_at: now() });
     cashSummary(register); save(db); return clone(sale);
   }
-  if (route === "/api/cash/status") { requireModule(user, "caixa"); cashSummary(db.cash.open_register); return clone(db.cash); }
+  if (route === "/api/cash/status") { requireModule(user, "caixa", "pdv"); cashSummary(db.cash.open_register); return clone(db.cash); }
   if (route === "/api/cash/open" && method === "POST") {
-    requireModule(user, "caixa"); if (db.cash.open_register) fail(409, "Já existe um caixa aberto.");
-    const register = { id: Math.max(0, ...db.cash.history.map((item) => item.id)) + 1, opened_by_user_id: user.id, opened_by_name: user.full_name, opened_at: now(), closed_by_user_id: null, closed_by_name: "", closed_at: "", opening_balance: money(body.opening_balance), closing_balance_expected: 0, closing_balance_counted: 0, notes: body.notes || "", status: "ABERTO", movements: [] };
+    requireModule(user, "caixa", "pdv"); if (db.cash.open_register) fail(409, "Já existe um caixa aberto.");
+    const register = { id: Math.max(0, ...db.cash.history.map((item) => item.id)) + 1, opened_by_user_id: user.id, opened_by_name: user.full_name, opened_at: now(), closed_by_user_id: null, closed_by_name: "", closed_at: "", opening_balance: money(body.opening_balance), closing_balance_expected: 0, closing_balance_counted: 0, notes: body.notes || "", closing_notes: "", status: "ABERTO", movements: [] };
     db.cash.open_register = cashSummary(register); save(db); return clone(register);
   }
   if (route === "/api/cash/movement" && method === "POST") {
@@ -279,7 +280,7 @@ export async function demoApiFetch(path, options = {}) {
   }
   if (route === "/api/cash/close" && method === "POST") {
     requireModule(user, "caixa"); const register = db.cash.open_register; if (!register) fail(404, "Não há caixa aberto.");
-    cashSummary(register); Object.assign(register, { status: "FECHADO", closed_by_user_id: user.id, closed_by_name: user.full_name, closed_at: now(), closing_balance_expected: register.resumo.saldo_gaveta_dinheiro, closing_balance_counted: money(body.closing_balance_counted), notes: body.notes || register.notes });
+    cashSummary(register); Object.assign(register, { status: "FECHADO", closed_by_user_id: user.id, closed_by_name: user.full_name, closed_at: now(), closing_balance_expected: register.resumo.saldo_gaveta_dinheiro, closing_balance_counted: money(body.closing_balance_counted), closing_notes: body.notes || "" });
     db.cash.history.unshift(register); db.cash.open_register = null; save(db); return clone(register);
   }
   if (route === "/api/users") {

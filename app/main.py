@@ -1166,6 +1166,12 @@ def emit_sale(payload: SaleEmitRequest, user: dict = Depends(require_module("pdv
         raise HTTPException(status_code=422, detail="CPF/CNPJ na NFC-e deve ter 11 ou 14 dígitos.")
 
     with db_session() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        open_reg = conn.execute(
+            "SELECT id FROM cash_registers WHERE status = 'ABERTO' ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        if not open_reg:
+            raise HTTPException(status_code=409, detail="Não há caixa aberto. Abra o caixa antes de realizar a venda.")
         calc = _prepare_sale_calculation(conn, payload)
         cfg = calc["config"]
         if int(cfg["ambiente"]) == 1:
@@ -1307,9 +1313,6 @@ def emit_sale(payload: SaleEmitRequest, user: dict = Depends(require_module("pdv
             )
 
         # Registrar movimentação automática no caixa aberto (se houver)
-        open_reg = conn.execute(
-            "SELECT id FROM cash_registers WHERE status = 'ABERTO' ORDER BY id DESC LIMIT 1"
-        ).fetchone()
         if open_reg:
             for p in payments:
                 net_val = round(p["valor"] - troco, 2) if p["t_pag"] == "01" else p["valor"]
@@ -1669,7 +1672,7 @@ def _summarize_register(conn, reg_row) -> dict[str, Any]:
 
 
 @app.get("/api/cash/status")
-def get_cash_status(_: dict = Depends(require_module("caixa"))):
+def get_cash_status(_: dict = Depends(require_module("caixa", "pdv"))):
     with db_session() as conn:
         open_row = conn.execute(
             "SELECT * FROM cash_registers WHERE status = 'ABERTO' ORDER BY id DESC LIMIT 1"
@@ -1684,7 +1687,7 @@ def get_cash_status(_: dict = Depends(require_module("caixa"))):
 
 
 @app.post("/api/cash/open", status_code=status.HTTP_201_CREATED)
-def open_cash_register(payload: dict = Body(...), user: dict = Depends(require_module("caixa"))):
+def open_cash_register(payload: dict = Body(...), user: dict = Depends(require_module("caixa", "pdv"))):
     opening_balance = round(float(payload.get("opening_balance", 0.0)), 2)
     if opening_balance < 0:
         raise HTTPException(status_code=422, detail="Saldo inicial não pode ser negativo.")
@@ -1772,10 +1775,10 @@ def close_cash_register(payload: dict = Body(...), user: dict = Depends(require_
                 closed_at = datetime('now', 'localtime'),
                 closing_balance_expected = ?,
                 closing_balance_counted = ?,
-                notes = CASE WHEN ? != '' THEN ? ELSE notes END
+                closing_notes = ?
             WHERE id = ?
             """,
-            (user["id"], user["full_name"], expected, counted, notes, notes, open_row["id"]),
+            (user["id"], user["full_name"], expected, counted, notes, open_row["id"]),
         )
         closed_row = conn.execute("SELECT * FROM cash_registers WHERE id = ?", (open_row["id"],)).fetchone()
         return _summarize_register(conn, closed_row)

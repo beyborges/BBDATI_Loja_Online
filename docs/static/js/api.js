@@ -7,7 +7,7 @@ export function apiUrl(path) {
 
 export async function apiFetch(path, options = {}) {
   if (window.__MODAFISCAL_DEMO__) {
-    const { demoApiFetch } = await import("./demo-api.js?v=20261211mobile2");
+    const { demoApiFetch } = await import("./demo-api.js?v=20261212cash1");
     return demoApiFetch(path, options);
   }
   const headers = {

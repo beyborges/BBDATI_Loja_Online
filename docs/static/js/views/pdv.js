@@ -1,5 +1,6 @@
 import { apiFetch, brl, escapeHtml, matchesProductQuery, showToast } from "../api.js";
-import { openFiscalDocumentModal, openWhatsAppSendModal, transmitSaleToSefaz } from "./receipt_modal.js?v=20261211preflight1";
+import { openFiscalDocumentModal, openWhatsAppSendModal, transmitSaleToSefaz } from "./receipt_modal.js?v=20261212cash1";
+import { openCashRegisterModal } from "./cash.js?v=20261212cash1";
 
 const PAYMENT_OPTIONS = [
   { code: "17", label: "PIX", desc: "Aprovação imediata" },
@@ -166,9 +167,20 @@ export async function renderPdv(container) {
   }
 
   // ── Modal: Finalizar Compra (Condição de Recebimento) ──────────────────────
-  function openPaymentModal() {
+  async function openPaymentModal() {
     const total = getCartTotal();
     if (total <= 0) return;
+    try {
+      const cash = await apiFetch("/api/cash/status");
+      if (!cash.open_register) {
+        showToast("O caixa está fechado. Abra o caixa para continuar a venda.", "error");
+        openCashRegisterModal(openPaymentModal);
+        return;
+      }
+    } catch (err) {
+      showToast(err.message, "error");
+      return;
+    }
 
     let selectedPay = "17"; // PIX default
     let valorRecebido = total;
@@ -333,8 +345,13 @@ export async function renderPdv(container) {
           await openWhatsAppSendModal(sale.id, fiscalNotice);
         } catch (err) {
           showToast(err.message, "error");
-          confirmBtn.disabled = false;
-          confirmBtn.textContent = "Confirmar Recebimento";
+          if (err.status === 409 && err.message.includes("caixa aberto")) {
+            close();
+            openCashRegisterModal(openPaymentModal);
+          } else {
+            confirmBtn.disabled = false;
+            confirmBtn.textContent = "Confirmar Recebimento";
+          }
         }
       });
     };
@@ -411,10 +428,23 @@ export async function renderPdv(container) {
     `;
 
     container.querySelector("#pdv-new-sale-btn").addEventListener("click", async () => {
-      mode = "new";
-      search = "";
-      if (!products.length) await loadProductsAndConfig();
-      draw();
+      const enterSale = async () => {
+        mode = "new";
+        search = "";
+        if (!products.length) await loadProductsAndConfig();
+        draw();
+      };
+      try {
+        const cash = await apiFetch("/api/cash/status");
+        if (!cash.open_register) {
+          showToast("O caixa está fechado. Abra o caixa para iniciar uma venda.", "error");
+          openCashRegisterModal(enterSale);
+          return;
+        }
+        await enterSale();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
     });
 
     container.querySelectorAll(".pdv-ver-venda").forEach((b) =>
