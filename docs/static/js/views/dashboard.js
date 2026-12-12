@@ -1,5 +1,5 @@
 import { apiFetch, brl, escapeHtml, formatCnpj } from "../api.js";
-import { openFiscalDocumentModal } from "./receipt_modal.js?v=20261212tenant1";
+import { openFiscalDocumentModal } from "./receipt_modal.js?v=20261212padroes3";
 
 const CRT_LABELS = {
   1: "Simples Nacional",
@@ -163,14 +163,15 @@ export async function renderDashboard(container, navigate) {
                 <tr>
                   <th>Doc</th>
                   <th>Destinatário</th>
-                  <th>Total</th>
-                  <th>IBS/CBS</th>
+                  <th class="num">Total</th>
+                  <th class="num">IBS/CBS</th>
                   <th>Status</th>
                   <th></th>
                 </tr>
               </thead>
               <tbody>
-                ${ultimas_vendas
+                ${ultimas_vendas.length
+                  ? ultimas_vendas
                   .map(
                     (s) => `
                   <tr>
@@ -184,8 +185,8 @@ export async function renderDashboard(container, navigate) {
                       <div style="font-weight:600;">${escapeHtml(s.dest_nome)}</div>
                       <div class="form-hint">${escapeHtml(s.created_at)}</div>
                     </td>
-                    <td style="font-weight:700;">${brl(s.total)}</td>
-                    <td class="mono" style="font-size:11.5px;">${brl(s.total_ibs + s.total_cbs)}</td>
+                    <td class="num" style="font-weight:700;">${brl(s.total)}</td>
+                    <td class="mono num" style="font-size:11.5px;">${brl(s.total_ibs + s.total_cbs)}</td>
                     <td>
                       <span class="badge ${s.status === "CANCELADA" ? "badge-danger" : "badge-success"}">
                         ${s.status === "CANCELADA" ? "Cancelada" : "Emitida"}
@@ -196,7 +197,8 @@ export async function renderDashboard(container, navigate) {
                     </td>
                   </tr>`
                   )
-                  .join("")}
+                  .join("")
+                  : `<tr class="grid-empty-row"><td colspan="6">Nenhum registro encontrado.</td></tr>`}
               </tbody>
             </table>
           </div>

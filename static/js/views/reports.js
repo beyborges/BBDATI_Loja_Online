@@ -1,4 +1,5 @@
 import { apiFetch, brl, escapeHtml } from "../api.js";
+import { printElementInIframe } from "../ui_patterns.js?v=20261212padroes3";
 
 let selected = null;
 
@@ -44,8 +45,8 @@ export async function renderReports(container) {
             <div><span>NFC-e / NF-e</span><strong>${data.vendas.resumo.nfce} / ${data.vendas.resumo.nfe}</strong></div>
             <div><span>Canceladas</span><strong>${data.vendas.resumo.canceladas}</strong></div>
           </div>
-          <div class="table-wrap"><table><thead><tr><th>Data / Hora</th><th>Documento</th><th>Cliente</th><th>Status</th><th style="text-align:right;">Valor</th></tr></thead><tbody>
-            ${sales.length ? sales.map((sale) => `<tr><td>${escapeHtml(sale.created_at)}</td><td>${sale.modelo === "65" ? "NFC-e" : "NF-e"} ${escapeHtml(sale.serie)} / ${String(sale.numero).padStart(6, "0")}</td><td>${escapeHtml(sale.dest_nome)}</td><td>${sale.status === "CANCELADA" ? "Cancelada" : sale.status.startsWith("AUTORIZADA") ? "Autorizada SEFAZ" : "Prévia"}</td><td style="text-align:right;">${brl(sale.total)}</td></tr>`).join("") : '<tr><td colspan="5" class="report-empty">Nenhuma venda no período.</td></tr>'}
+          <div class="table-wrap"><table><thead><tr><th>Data / Hora</th><th>Documento</th><th>Cliente</th><th>Status</th><th class="num">Valor</th></tr></thead><tbody>
+            ${sales.length ? sales.map((sale) => `<tr><td>${escapeHtml(sale.created_at)}</td><td>${sale.modelo === "65" ? "NFC-e" : "NF-e"} ${escapeHtml(sale.serie)} / ${String(sale.numero).padStart(6, "0")}</td><td>${escapeHtml(sale.dest_nome)}</td><td>${sale.status === "CANCELADA" ? "Cancelada" : sale.status.startsWith("AUTORIZADA") ? "Autorizada SEFAZ" : "Prévia"}</td><td class="num">${brl(sale.total)}</td></tr>`).join("") : '<tr class="grid-empty-row"><td colspan="5" class="report-empty">Nenhuma venda no período.</td></tr>'}
           </tbody></table></div>
         ` : `
           <div class="report-summary">
@@ -55,12 +56,12 @@ export async function renderReports(container) {
             <div><span>Sangrias / Estornos</span><strong>${brl(Math.abs(totals.SANGRIA) + Math.abs(totals.ESTORNO))}</strong></div>
           </div>
           <h3>Movimentações (${movements.length})</h3>
-          <div class="table-wrap"><table><thead><tr><th>Data / Hora</th><th>Caixa</th><th>Tipo</th><th>Forma</th><th>Descrição / Operador</th><th style="text-align:right;">Valor</th></tr></thead><tbody>
-            ${movements.length ? movements.map((m) => `<tr><td>${escapeHtml(m.created_at)}</td><td>#${m.register_id}</td><td>${escapeHtml(m.movement_type)}</td><td>${escapeHtml(m.payment_method)}</td><td>${escapeHtml(m.description)}<div class="form-hint">${escapeHtml(m.user_name)}</div></td><td style="text-align:right;">${brl(m.amount)}</td></tr>`).join("") : '<tr><td colspan="6" class="report-empty">Nenhuma movimentação no período.</td></tr>'}
+          <div class="table-wrap"><table><thead><tr><th>Data / Hora</th><th>Caixa</th><th>Tipo</th><th>Forma</th><th>Descrição / Operador</th><th class="num">Valor</th></tr></thead><tbody>
+            ${movements.length ? movements.map((m) => `<tr><td>${escapeHtml(m.created_at)}</td><td>#${m.register_id}</td><td>${escapeHtml(m.movement_type)}</td><td>${escapeHtml(m.payment_method)}</td><td>${escapeHtml(m.description)}<div class="form-hint">${escapeHtml(m.user_name)}</div></td><td class="num">${brl(m.amount)}</td></tr>`).join("") : '<tr class="grid-empty-row"><td colspan="6" class="report-empty">Nenhuma movimentação no período.</td></tr>'}
           </tbody></table></div>
           <h3>Caixas abertos ou fechados no período (${registers.length})</h3>
-          <div class="table-wrap"><table><thead><tr><th>Caixa</th><th>Abertura</th><th>Fechamento</th><th>Observações</th><th style="text-align:right;">Saldo inicial</th><th style="text-align:right;">Contado</th></tr></thead><tbody>
-            ${registers.length ? registers.map((r) => `<tr><td>#${r.id} · ${escapeHtml(r.status)}</td><td>${escapeHtml(r.opened_at)}<div class="form-hint">${escapeHtml(r.opened_by_name)}</div></td><td>${escapeHtml(r.closed_at || "—")}</td><td>${r.notes ? `Abertura: ${escapeHtml(r.notes)}` : ""}${r.closing_notes ? `<div>Fechamento: ${escapeHtml(r.closing_notes)}</div>` : ""}</td><td style="text-align:right;">${brl(r.opening_balance)}</td><td style="text-align:right;">${r.closed_at ? brl(r.closing_balance_counted) : "—"}</td></tr>`).join("") : '<tr><td colspan="6" class="report-empty">Nenhum caixa aberto ou fechado no período.</td></tr>'}
+          <div class="table-wrap"><table><thead><tr><th>Caixa</th><th>Abertura</th><th>Fechamento</th><th>Observações</th><th class="num">Saldo inicial</th><th class="num">Contado</th></tr></thead><tbody>
+            ${registers.length ? registers.map((r) => `<tr><td>#${r.id} · ${escapeHtml(r.status)}</td><td>${escapeHtml(r.opened_at)}<div class="form-hint">${escapeHtml(r.opened_by_name)}</div></td><td>${escapeHtml(r.closed_at || "—")}</td><td>${r.notes ? `Abertura: ${escapeHtml(r.notes)}` : ""}${r.closing_notes ? `<div>Fechamento: ${escapeHtml(r.closing_notes)}</div>` : ""}</td><td class="num">${brl(r.opening_balance)}</td><td class="num">${r.closed_at ? brl(r.closing_balance_counted) : "—"}</td></tr>`).join("") : '<tr class="grid-empty-row"><td colspan="6" class="report-empty">Nenhum caixa aberto ou fechado no período.</td></tr>'}
           </tbody></table></div>
         `}
       </section>`;
@@ -76,9 +77,10 @@ export async function renderReports(container) {
       renderReports(container);
     });
     container.querySelector("#report-print-button").addEventListener("click", () => {
-      document.body.classList.add("print-report");
-      window.addEventListener("afterprint", () => document.body.classList.remove("print-report"), { once: true });
-      window.print();
+      printElementInIframe(container.querySelector("#report-print"), {
+        title: `${reportTitle} — ${data.empresa.nome_fantasia || data.empresa.razao_social || "Loja Online"}`,
+        pageCss: "@page { size: A4; margin: 12mm; }",
+      });
     });
     container.querySelector('#report-filters [name="fim"]').addEventListener("input", (event) => event.currentTarget.setCustomValidity(""));
   } catch (error) {

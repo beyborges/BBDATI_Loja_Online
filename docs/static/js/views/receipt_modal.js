@@ -1,4 +1,5 @@
 import { apiFetch, apiUrl, brl, escapeHtml, formatChave, formatCnpj, renderQrSvg, showToast } from "../api.js";
+import { WinMsg, printElementInIframe } from "../ui_patterns.js?v=20261212padroes3";
 
 async function fetchSalePdfFile(sale) {
   if (window.__MODAFISCAL_DEMO__) {
@@ -149,7 +150,12 @@ export async function openWhatsAppSendModal(saleId, fiscalNotice = null) {
   modalRoot.querySelector("#wa-cancel").addEventListener("click", closeModal);
   modalRoot.querySelector("#wa-print").addEventListener("click", () => {
     renderModal(modalRoot, sale);
-    window.print();
+    const printable = modalRoot.querySelector("#printable-danfe");
+    const isNfce = String(sale.modelo) === "65";
+    printElementInIframe(printable, {
+      title: isNfce ? `DANFE NFC-e #${sale.numero}` : `DANFE NF-e #${sale.numero}`,
+      pageCss: isNfce ? "@page { size: 80mm auto; margin: 4mm; }" : "@page { size: A4; margin: 10mm; }",
+    });
   });
   modalRoot.querySelector("#wa-modal-backdrop").addEventListener("click", (e) => {
     if (e.target.id === "wa-modal-backdrop") closeModal();
@@ -235,7 +241,11 @@ export async function transmitSaleToSefaz(saleId, onDone) {
       return;
     }
     if (!cfg.has_cert_password) {
-      certPassword = prompt("Informe a senha do Certificado A1 para assinar e transmitir na SEFAZ:") || "";
+      certPassword =
+        (await WinMsg.prompt("Informe a senha do Certificado A1 para assinar e transmitir na SEFAZ:", {
+          title: "Certificado Digital A1",
+          inputType: "password",
+        })) || "";
       if (!certPassword) return;
     }
   } catch (err) {
@@ -274,7 +284,7 @@ export async function openFiscalDocumentModal(saleId) {
     renderModal(modalRoot, sale);
   } catch (err) {
     modalRoot.innerHTML = "";
-    alert(err.message);
+    WinMsg.error(err.message);
   }
 }
 
@@ -347,7 +357,13 @@ function renderModal(modalRoot, sale) {
       })
     );
     modalRoot.querySelector("#doc-whatsapp").addEventListener("click", () => openWhatsAppSendModal(sale.id));
-    modalRoot.querySelector("#doc-print").addEventListener("click", () => window.print());
+    modalRoot.querySelector("#doc-print").addEventListener("click", () => {
+      const printable = modalRoot.querySelector("#printable-danfe");
+      printElementInIframe(printable, {
+        title: isNfce ? `DANFE NFC-e #${sale.numero}` : `DANFE NF-e #${sale.numero}`,
+        pageCss: isNfce ? "@page { size: 80mm auto; margin: 4mm; }" : "@page { size: A4; margin: 10mm; }",
+      });
+    });
   };
 
   draw();

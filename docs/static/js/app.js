@@ -1,14 +1,17 @@
 import { apiFetch, escapeHtml, showToast } from "./api.js?v=20261212tenant1";
+import { enhanceModals, bindGridSelection, WinMsg } from "./ui_patterns.js?v=20261212padroes3";
 import { renderLogin } from "./views/login.js?v=20261212brand1";
-import { renderDashboard } from "./views/dashboard.js?v=20261212tenant1";
-import { renderProducts } from "./views/products.js?v=20261211";
-import { renderPdv } from "./views/pdv.js?v=20261212tenant1";
-import { renderCash } from "./views/cash.js?v=20261212tenant1";
-import { renderSales } from "./views/sales.js?v=20261212tenant1";
-import { renderReports } from "./views/reports.js?v=20261212tenant1";
-import { renderAccounting } from "./views/accounting.js?v=20261212tenant1";
-import { renderSettings } from "./views/settings.js?v=20261212tenant1";
-import { renderControl } from "./views/control.js?v=20261212tenant1";
+import { renderDashboard } from "./views/dashboard.js?v=20261212padroes3";
+import { renderProducts } from "./views/products.js?v=20261212padroes3";
+import { renderPdv } from "./views/pdv.js?v=20261212padroes3";
+import { renderCash } from "./views/cash.js?v=20261212padroes3";
+import { renderSales } from "./views/sales.js?v=20261212padroes3";
+import { renderReports } from "./views/reports.js?v=20261212padroes3";
+import { renderAccounting } from "./views/accounting.js?v=20261212padroes3";
+import { renderSettings } from "./views/settings.js?v=20261212padroes3";
+import { renderControl } from "./views/control.js?v=20261212padroes3";
+
+window.WinMsg = WinMsg;
 
 let storeName = "ModaFiscal ERP";
 
@@ -167,6 +170,7 @@ function ensureAllowedRoute() {
 }
 
 async function bootstrap() {
+  enhanceModals();
   await loadStoreIdentity();
   try {
     currentUser = await apiFetch("/api/auth/me");
@@ -193,7 +197,10 @@ function navigate(route) {
   renderShell();
 }
 
+let gridObserver = null;
+
 function renderShell() {
+  gridObserver?.disconnect();
   ensureAllowedRoute();
   const visibleNav = getAllowedNavItems();
   const activeMeta = visibleNav.find((n) => n.id === currentRoute) || visibleNav[0] || NAV_ITEMS[0];
@@ -231,7 +238,7 @@ function renderShell() {
               <div style="font-size:11px;color:#94a3b8;">Perfil: ${escapeHtml(currentUser?.role || "master")}</div>
             </div>
           </div>
-          <button id="logout-btn" class="btn btn-outline btn-sm" style="background:transparent;color:#cbd5e1;border-color:#334155;">
+          <button id="logout-btn" class="btn btn-outline btn-sm sidebar-logout-btn" type="button">
             Sair do Sistema
           </button>
         </div>
@@ -276,6 +283,9 @@ function renderShell() {
   });
 
   const viewEl = appEl.querySelector("#view-content");
+  gridObserver = new MutationObserver(() => bindGridSelection(viewEl));
+  gridObserver.observe(viewEl, { childList: true, subtree: true });
+
   if (currentRoute === "dashboard") renderDashboard(viewEl, navigate);
   else if (currentRoute === "pdv") renderPdv(viewEl);
   else if (currentRoute === "caixa") renderCash(viewEl);
@@ -285,6 +295,8 @@ function renderShell() {
   else if (currentRoute === "accounting") renderAccounting(viewEl);
   else if (currentRoute === "settings") renderSettings(viewEl);
   else if (currentRoute === "controle") renderControl(viewEl, currentUser);
+
+  bindGridSelection(viewEl);
 }
 
 window.addEventListener("modafiscal:unauthorized", () => {

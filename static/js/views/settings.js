@@ -1,4 +1,5 @@
 import { apiFetch, escapeHtml, showToast } from "../api.js";
+import { WinMsg } from "../ui_patterns.js?v=20261212padroes3";
 
 function readFileAsBase64(file) {
   return new Promise((resolve, reject) => {
@@ -110,7 +111,11 @@ export async function renderSettings(container) {
       const out = box.querySelector("#sefaz-test-result");
       let certPass = "";
       if (!cfg.has_cert_password) {
-        certPass = prompt("Informe a senha do Certificado A1 para autenticar na SEFAZ (será protegida neste servidor):") || "";
+        certPass =
+          (await WinMsg.prompt("Informe a senha do Certificado A1 para autenticar na SEFAZ (será protegida neste servidor):", {
+            title: "Certificado Digital A1",
+            inputType: "password",
+          })) || "";
         if (!certPass) return;
       }
       btn.disabled = true;
@@ -143,7 +148,7 @@ export async function renderSettings(container) {
     });
 
     box.querySelector("#cert-remove-btn")?.addEventListener("click", async () => {
-      if (!confirm("Deseja remover o certificado digital A1 instalado?")) return;
+      if (!(await WinMsg.confirm("Deseja remover o certificado digital A1 instalado?", { title: "Remover Certificado" }))) return;
       try {
         cfg = await apiFetch("/api/fiscal/certificate", { method: "DELETE" });
         showToast("Certificado digital removido.", "success");

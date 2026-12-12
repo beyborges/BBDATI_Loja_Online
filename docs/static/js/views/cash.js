@@ -309,10 +309,10 @@ export async function renderCash(container) {
                 <th>Abertura</th>
                 <th>Fechamento</th>
                 <th>Observações</th>
-                <th>Saldo Inicial</th>
-                <th>Esperado Gaveta</th>
-                <th>Contado</th>
-                <th>Diferença</th>
+                <th class="num">Saldo Inicial</th>
+                <th class="num">Esperado Gaveta</th>
+                <th class="num">Contado</th>
+                <th class="num">Diferença</th>
               </tr>
             </thead>
             <tbody>
@@ -327,14 +327,14 @@ export async function renderCash(container) {
                           <td>${escapeHtml(h.opened_at)}<div class="form-hint">${escapeHtml(h.opened_by_name)}</div></td>
                           <td>${escapeHtml(h.closed_at)}<div class="form-hint">${escapeHtml(h.closed_by_name)}</div></td>
                           <td style="min-width:170px;">${h.notes ? `<div><strong>Abertura:</strong> ${escapeHtml(h.notes)}</div>` : ""}${h.closing_notes ? `<div><strong>Fechamento:</strong> ${escapeHtml(h.closing_notes)}</div>` : ""}${!h.notes && !h.closing_notes ? "—" : ""}</td>
-                          <td>${brl(h.opening_balance)}</td>
-                          <td>${brl(h.closing_balance_expected)}</td>
-                          <td style="font-weight:700;">${brl(h.closing_balance_counted)}</td>
-                          <td style="font-weight:700;color:${Math.abs(diff) < 0.01 ? "var(--emerald)" : "var(--danger)"};">${brl(diff)}</td>
+                          <td class="num">${brl(h.opening_balance)}</td>
+                          <td class="num">${brl(h.closing_balance_expected)}</td>
+                          <td class="num" style="font-weight:700;">${brl(h.closing_balance_counted)}</td>
+                          <td class="num" style="font-weight:700;color:${Math.abs(diff) < 0.01 ? "var(--emerald)" : "var(--danger)"};">${brl(diff)}</td>
                         </tr>`;
                       })
                       .join("")
-                  : `<tr><td colspan="8" style="text-align:center;padding:22px;color:var(--text-muted);">Nenhum fechamento registrado ainda.</td></tr>`
+                  : `<tr class="grid-empty-row"><td colspan="8">Nenhum fechamento registrado ainda.</td></tr>`
               }
             </tbody>
           </table>

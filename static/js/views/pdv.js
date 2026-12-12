@@ -1,6 +1,6 @@
 import { apiFetch, brl, escapeHtml, matchesProductQuery, showToast } from "../api.js";
-import { openFiscalDocumentModal, openWhatsAppSendModal, transmitSaleToSefaz } from "./receipt_modal.js?v=20261212tenant1";
-import { openCashRegisterModal } from "./cash.js?v=20261212tenant1";
+import { openFiscalDocumentModal, openWhatsAppSendModal, transmitSaleToSefaz } from "./receipt_modal.js?v=20261212padroes3";
+import { openCashRegisterModal } from "./cash.js?v=20261212padroes3";
 
 const PAYMENT_OPTIONS = [
   { code: "17", label: "PIX", desc: "Aprovação imediata" },
@@ -384,7 +384,7 @@ export async function renderPdv(container) {
             <thead>
               <tr>
                 <th>Nº da Venda</th>
-                <th>Valor Final</th>
+                <th class="num">Valor Final</th>
                 <th>Forma de Pagamento</th>
                 <th style="width:110px;text-align:right;">Produtos</th>
               </tr>
@@ -407,7 +407,7 @@ export async function renderPdv(container) {
                         }
                         <div class="form-hint">${escapeHtml((s.created_at || "").slice(11, 16))}</div>
                       </td>
-                      <td style="font-size:15px;font-weight:800;">${brl(s.total)}</td>
+                      <td class="num" style="font-size:15px;font-weight:800;">${brl(s.total)}</td>
                       <td>
                         <span class="badge badge-neutral">${escapeHtml(s.forma_pagamento || "Não informado")}</span>
                       </td>
@@ -495,7 +495,7 @@ export async function renderPdv(container) {
                       : ""
                   }
                 </td>
-                <td style="font-weight:700;white-space:nowrap;">${brl(p.preco_venda)}</td>
+                <td class="num" style="font-weight:700;white-space:nowrap;">${brl(p.preco_venda)}</td>
                 <td class="pdv-qty-cell">
                   <div class="pdv-qty-control">
                     <input type="number" min="1" max="${maxStock}" value="${qtyVal}" class="pdv-qty-input" data-pid="${p.id}" aria-label="Quantidade de ${escapeHtml(p.descricao)}" ${outOfStock ? "disabled" : ""} />
@@ -513,7 +513,7 @@ export async function renderPdv(container) {
               </tr>`;
           })
           .join("")
-      : `<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-muted);">Nenhum produto encontrado.</td></tr>`;
+      : `<tr class="grid-empty-row"><td colspan="5">Nenhum produto encontrado.</td></tr>`;
 
     tbody.querySelectorAll(".pdv-var-select").forEach((sel) =>
       sel.addEventListener("change", (e) => {
@@ -655,7 +655,7 @@ export async function renderPdv(container) {
                 <tr>
                   <th>Código</th>
                   <th>Produto</th>
-                  <th>Preço</th>
+                  <th class="num">Preço</th>
                   <th>Qtd</th>
                   <th></th>
                 </tr>

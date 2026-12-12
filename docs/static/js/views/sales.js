@@ -1,5 +1,6 @@
 import { apiFetch, apiUrl, brl, escapeHtml, formatChave, showToast } from "../api.js";
-import { downloadSalePdf, openFiscalDocumentModal, openWhatsAppSendModal, transmitSaleToSefaz } from "./receipt_modal.js?v=20261212tenant1";
+import { WinMsg } from "../ui_patterns.js?v=20261212padroes3";
+import { downloadSalePdf, openFiscalDocumentModal, openWhatsAppSendModal, transmitSaleToSefaz } from "./receipt_modal.js?v=20261212padroes3";
 
 export async function renderSales(container) {
   container.innerHTML = `<div class="card">Carregando histórico de cupons e notas fiscais...</div>`;
@@ -46,9 +47,9 @@ export async function renderSales(container) {
                 <th>Documento</th>
                 <th>Chave de Acesso (44 dígitos)</th>
                 <th>Destinatário</th>
-                <th>Peças</th>
-                <th>Total</th>
-                <th>IBS / CBS</th>
+                <th class="num">Peças</th>
+                <th class="num">Total</th>
+                <th class="num">IBS / CBS</th>
                 <th>Status</th>
                 <th>Ações</th>
               </tr>
@@ -74,9 +75,9 @@ export async function renderSales(container) {
                         <div style="font-weight:600;">${escapeHtml(s.dest_nome)}</div>
                         <div class="form-hint">${s.dest_doc ? escapeHtml(s.dest_doc) : "Não identificado"} • ${escapeHtml(s.dest_uf)}</div>
                       </td>
-                      <td>${s.qtd_itens} un</td>
-                      <td style="font-weight:700;">${brl(s.total)}</td>
-                      <td class="mono" style="font-size:11.5px;">${brl(s.total_ibs + s.total_cbs)}</td>
+                      <td class="num">${s.qtd_itens} un</td>
+                      <td class="num" style="font-weight:700;">${brl(s.total)}</td>
+                      <td class="mono num" style="font-size:11.5px;">${brl(s.total_ibs + s.total_cbs)}</td>
                       <td>
                         <span class="badge ${s.status === "CANCELADA" ? "badge-danger" : s.status.startsWith("AUTORIZADA") ? "badge-success" : "badge-warn"}">
                           ${s.status === "CANCELADA" ? "Cancelada" : s.status.startsWith("AUTORIZADA") ? "Autorizada SEFAZ" : "Prévia"}
@@ -104,7 +105,7 @@ export async function renderSales(container) {
                     </tr>`
                       )
                       .join("")
-                  : `<tr><td colspan="8" style="text-align:center;padding:26px;">Nenhum cupom emitido para este filtro.</td></tr>`
+                  : `<tr class="grid-empty-row"><td colspan="8">Nenhum cupom emitido para este filtro.</td></tr>`
               }
             </tbody>
           </table>
@@ -143,13 +144,23 @@ export async function renderSales(container) {
       b.addEventListener("click", async () => {
         const sale = sales.find((item) => item.id === Number(b.dataset.id));
         const fiscal = sale?.status?.startsWith("AUTORIZADA");
-        const just = prompt("Informe a justificativa do cancelamento (mínimo 15 caracteres):");
+        const just = await WinMsg.prompt("Informe a justificativa do cancelamento (mínimo 15 caracteres):", {
+          title: "Cancelar Documento",
+          placeholder: "Mínimo 15 caracteres",
+        });
         if (!just) return;
         if (just.trim().length < 15) {
           showToast("A justificativa SEFAZ exige no mínimo 15 caracteres.", "error");
           return;
         }
-        if (fiscal && !confirm("Confirme que a mercadoria ainda não saiu do estabelecimento. Enviar o cancelamento fiscal à SEFAZ agora? O estoque e o caixa só serão atualizados após a confirmação.")) return;
+        if (
+          fiscal &&
+          !(await WinMsg.confirm(
+            "Confirme que a mercadoria ainda não saiu do estabelecimento. Enviar o cancelamento fiscal à SEFAZ agora? O estoque e o caixa só serão atualizados após a confirmação.",
+            { title: "Confirmação SEFAZ" }
+          ))
+        )
+          return;
         try {
           await apiFetch(`/api/sales/${b.dataset.id}/cancel`, {
             method: "POST",

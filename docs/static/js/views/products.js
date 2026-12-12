@@ -1,4 +1,5 @@
 import { apiFetch, brl, escapeHtml, matchesProductQuery, showToast } from "../api.js";
+import { WinMsg } from "../ui_patterns.js?v=20261212padroes3";
 
 function computeEan13Client(seedNum) {
   const base = `789890${String(seedNum).padStart(6, "0")}`.slice(0, 12);
@@ -340,7 +341,7 @@ export async function renderProducts(container) {
                 <th>GTIN / UN</th>
                 <th>Tributação (${isSimples ? "CSOSN" : "CST"}) + NT 2025.002</th>
                 <th>Grade / Estoque</th>
-                <th>Preço Venda</th>
+                <th class="num">Preço Venda</th>
                 <th>Status SEFAZ</th>
                 <th>Ações</th>
               </tr>
@@ -397,7 +398,7 @@ export async function renderProducts(container) {
                         : `<div class="form-hint">Estoque único</div>`
                     }
                   </td>
-                  <td style="font-weight:700;">${brl(p.preco_venda)}</td>
+                  <td class="num" style="font-weight:700;">${brl(p.preco_venda)}</td>
                   <td>
                     ${
                       sefazOk
@@ -415,7 +416,7 @@ export async function renderProducts(container) {
                 </tr>`;
             })
             .join("")
-        : `<tr><td colspan="8" style="text-align:center;padding:28px;">Nenhum produto encontrado para "<strong>${escapeHtml(search)}</strong>".</td></tr>`;
+        : `<tr class="grid-empty-row"><td colspan="8">Nenhum produto encontrado para "<strong>${escapeHtml(search)}</strong>".</td></tr>`;
 
       tbody.querySelectorAll(".prod-edit-btn").forEach((b) =>
         b.addEventListener("click", () => {
@@ -428,7 +429,7 @@ export async function renderProducts(container) {
       );
       tbody.querySelectorAll(".prod-del-btn").forEach((b) =>
         b.addEventListener("click", async () => {
-          if (!confirm("Deseja remover/inativar este produto?")) return;
+          if (!(await WinMsg.confirm("Deseja remover/inativar este produto?", { title: "Excluir Produto" }))) return;
           try {
             const res = await apiFetch(`/api/products/${b.dataset.id}`, { method: "DELETE" });
             showToast(res.message, "success");

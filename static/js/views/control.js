@@ -1,4 +1,5 @@
 import { apiFetch, escapeHtml, showToast } from "../api.js?v=20261212tenant1";
+import { WinMsg } from "../ui_patterns.js?v=20261212padroes3";
 
 const ROLE_PRESETS = {
   operador: ["pdv", "caixa"],
@@ -284,7 +285,7 @@ export async function renderControl(container, currentUser) {
     );
     container.querySelectorAll(".ctrl-del").forEach((b) =>
       b.addEventListener("click", async () => {
-        if (!confirm("Deseja desativar este usuário?")) return;
+        if (!(await WinMsg.confirm("Deseja desativar este usuário?", { title: "Desativar Usuário" }))) return;
         try {
           const res = await apiFetch(`/api/users/${b.dataset.id}`, { method: "DELETE" });
           showToast(res.message, "success");
