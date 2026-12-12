@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="BBDATI - Soluções completas em TI: redes, servidores, automação, sistemas de gestão e monitoramento para empresas." />
+  <title>BBDATI | Tecnologia e Suporte</title>
+  <link rel="stylesheet" href="style.css?v=20261212-rustdesk" />
+</head>
+<body>
+
+<!-- ===== HEADER ===== -->
+<header>
+  <div class="container header-inner">
+    <div class="logo">
+      <span class="logo-icon">⚡</span>
+      <span>BB<strong>DATI</strong></span>
+    </div>
+    <nav>
+      <a href="#servicos">Serviços</a>
+      <a href="#regioes">Regiões</a>
+      <a href="#contato">Contato</a>
+      <a href="#acesso-remoto">Acesso Remoto</a>
+      <a href="area-cliente/login.html" class="btn-nav">Área do Cliente</a>
+      <a href="area-cliente/dashboard.html" class="btn-nav" style="background:#1e293b;color:var(--accent);border:1px solid var(--accent)">⚙️ Administração</a>
+    </nav>
+    <button class="menu-toggle" onclick="toggleMenu()">☰</button>
+  </div>
+  <div class="mobile-menu" id="mobileMenu">
+    <a href="#servicos" onclick="toggleMenu()">Serviços</a>
+    <a href="#regioes" onclick="toggleMenu()">Regiões</a>
+    <a href="#contato" onclick="toggleMenu()">Contato</a>
+    <a href="#acesso-remoto" onclick="toggleMenu()">Acesso Remoto</a>
+    <a href="area-cliente/login.html">Área do Cliente</a>
+    <a href="area-cliente/dashboard.html">⚙️ Administração</a>
+  </div>
+</header>
+
+<!-- ===== HERO ===== -->
+<section class="hero">
+  <div class="container">
+    <div class="badge">🚀 Tecnologia que faz sua empresa crescer</div>
+    <h1>Infraestrutura de TI<br /><span>sem complicação</span></h1>
+    <p>
+      Redes, servidores, automação e monitoramento em tempo real.<br />
+      Sua empresa funcionando com segurança e estabilidade.
+    </p>
+    <div class="hero-btns">
+      <a href="https://wa.me/5542999543974" target="_blank" class="btn btn-green">
+        💬 Falar no WhatsApp
+      </a>
+      <a href="#servicos" class="btn btn-outline">Ver Serviços</a>
+    </div>
+  </div>
+</section>
+
+<!-- ===== ACESSO REMOTO ===== -->
+<section id="acesso-remoto" class="section remote-section">
+  <div class="container remote-layout">
+    <div class="remote-copy">
+      <div class="badge">🛡️ Atendimento seguro e autorizado</div>
+      <h2>Acesso Remoto</h2>
+      <p>Informe a senha de download fornecida pelo suporte BBDATI para baixar o RustDesk para Windows.</p>
+      <div class="remote-steps" aria-label="Etapas do atendimento remoto">
+        <span><strong>1</strong> Informe a senha</span><span><strong>2</strong> Baixe e abra o RustDesk</span><span><strong>3</strong> Informe seu ID e autorize o acesso</span>
+      </div>
+    </div>
+    <form class="remote-form" id="remote-form" onsubmit="baixarAcessoRemoto(event)" novalidate>
+      <label for="remote-password">Senha para download</label>
+      <div class="remote-input-row">
+        <input id="remote-password" type="password" autocomplete="off" maxlength="128" placeholder="Digite a senha" aria-describedby="remote-help remote-status" required />
+        <button type="submit" class="btn btn-remote" id="remote-submit">Baixar RustDesk</button>
+      </div>
+      <p id="remote-help" class="remote-help">A senha libera apenas o download. A conexão usa o ID e a senha ou autorização exibidos pelo próprio RustDesk.</p>
+      <div id="remote-status" class="remote-status" role="status" aria-live="polite"></div>
+      <div class="remote-security">🔒 Após abrir o RustDesk, informe seu ID ao técnico e confirme a conexão no aplicativo. O download não instala nem configura acesso automático.</div>
+    </form>
+  </div>
+</section>
+
+<!-- ===== SERVIÇOS ===== -->
+<section id="servicos" class="section">
+  <div class="container">
+    <div class="section-header">
+      <h2>Nossos Serviços</h2>
+      <p>Soluções completas para manter sua empresa sempre no ar</p>
+    </div>
+
+    <div class="grid">
+
+      <div class="card">
+        <div class="card-icon">🔧</div>
+        <h3>Infraestrutura de Redes e Servidores</h3>
+        <p>
+          Planejamos e implantamos toda a estrutura de rede da sua empresa —
+          servidores, cabeamento, roteadores e segurança. Garantimos
+          estabilidade, desempenho e proteção para o seu ambiente de TI.
+        </p>
+        <a href="https://wa.me/5542999543974?text=Olá!%20Tenho%20interesse%20em%20Infraestrutura%20de%20Redes" target="_blank" class="card-link">
+          Solicitar orçamento →
+        </a>
+      </div>
+
+      <div class="card">
+        <div class="card-icon">🤖</div>
+        <h3>Automação Comercial e Residencial</h3>
+        <p>
+          Implementamos soluções inteligentes para automação de processos
+          comerciais e residenciais, proporcionando mais praticidade,
+          controle e eficiência no dia a dia.
+        </p>
+        <a href="https://wa.me/5542999543974?text=Olá!%20Tenho%20interesse%20em%20Automação" target="_blank" class="card-link">
+          Solicitar orçamento →
+        </a>
+      </div>
+
+      <div class="card">
+        <div class="card-icon">📊</div>
+        <h3>Sistemas de Gestão Empresarial</h3>
+        <p>
+          Desenvolvemos e implantamos sistemas personalizados para gestão
+          do seu negócio — controle financeiro, operacional e administrativo
+          de forma simples e eficiente.
+        </p>
+        <a href="https://wa.me/5542999543974?text=Olá!%20Tenho%20interesse%20em%20Sistema%20de%20Gestão" target="_blank" class="card-link">
+          Solicitar orçamento →
+        </a>
+      </div>
+
+      <div class="card">
+        <div class="card-icon">🛠️</div>
+        <h3>Manutenção, Reparos e Upgrades</h3>
+        <p>
+          Realizamos manutenção completa em computadores e servidores —
+          reparos, upgrades de hardware e melhorias de desempenho para
+          aumentar a vida útil dos seus equipamentos.
+        </p>
+        <a href="https://wa.me/5542999543974?text=Olá!%20Preciso%20de%20Manutenção%20em%20equipamentos" target="_blank" class="card-link">
+          Solicitar orçamento →
+        </a>
+      </div>
+
+      <div class="card">
+        <div class="card-icon">🌐</div>
+        <h3>Implantação de Hotspot Wi-Fi</h3>
+        <p>
+          Configuramos sistemas de hotspot com autenticação para controle
+          de acesso à internet — ideal para empresas, hotéis, comércios
+          e eventos.
+        </p>
+        <a href="https://wa.me/5542999543974?text=Olá!%20Tenho%20interesse%20em%20Hotspot%20Wi-Fi" target="_blank" class="card-link">
+          Solicitar orçamento →
+        </a>
+      </div>
+
+      <div class="card card-destaque">
+        <div class="card-icon">📡</div>
+        <h3>Monitoramento de Equipamentos</h3>
+        <p>
+          Monitoramos seus servidores e computadores em tempo real —
+          CPU, memória, disco e disponibilidade. Alertas automáticos
+          antes que o problema vire prejuízo.
+        </p>
+        <span class="badge-novo">Em breve</span>
+        <a href="https://wa.me/5542999543974?text=Olá!%20Quero%20saber%20sobre%20Monitoramento" target="_blank" class="card-link">
+          Quero saber mais →
+        </a>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ===== DIFERENCIAIS ===== -->
+<section class="section section-dark">
+  <div class="container">
+    <div class="section-header">
+      <h2>Por que escolher a BBDATI?</h2>
+    </div>
+    <div class="diferenciais">
+      <div class="diferencial">
+        <span>⚡</span>
+        <h4>Resposta rápida</h4>
+        <p>Atendimento ágil para minimizar o tempo de inatividade da sua empresa.</p>
+      </div>
+      <div class="diferencial">
+        <span>🔐</span>
+        <h4>Segurança em primeiro lugar</h4>
+        <p>Implementamos boas práticas de segurança em todos os projetos.</p>
+      </div>
+      <div class="diferencial">
+        <span>📈</span>
+        <h4>Soluções que escalam</h4>
+        <p>Infraestrutura pensada para crescer junto com o seu negócio.</p>
+      </div>
+      <div class="diferencial">
+        <span>🤝</span>
+        <h4>Suporte contínuo</h4>
+        <p>Acompanhamento pós-implantação para garantir que tudo funcione.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== REGIÕES ===== -->
+<section id="regioes" class="section">
+  <div class="container">
+    <div class="section-header">
+      <h2>Regiões Atendidas</h2>
+      <p>Atendemos presencialmente e de forma remota</p>
+    </div>
+    <div class="regioes-grid">
+      <div class="regiao">📍 São José dos Campos</div>
+      <div class="regiao">📍 Taubaté</div>
+      <div class="regiao">📍 Pindamonhangaba</div>
+      <div class="regiao">📍 Campos do Jordão</div>
+      <div class="regiao">📍 Vale do Paraíba</div>
+      <div class="regiao">🌐 Atendimento Remoto</div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== CONTATO ===== -->
+<section id="contato" class="section section-dark">
+  <div class="container">
+    <div class="section-header">
+      <h2>Agende uma Avaliação</h2>
+      <p>Análise gratuita e sem compromisso. Nossa equipe entende sua necessidade e oferece a melhor solução.</p>
+    </div>
+    <div class="contato-grid">
+      <div class="contato-info">
+        <p>📞 <a href="https://wa.me/5542999543974">WhatsApp: (42) 99954-3974</a></p>
+        <p>📧 <a href="mailto:admin@bbdati.com.br">admin@bbdati.com.br</a></p>
+        <a href="https://wa.me/5542999543974?text=Olá!%20Gostaria%20de%20agendar%20uma%20avaliação" target="_blank" class="btn btn-green">
+          💬 Agendar pelo WhatsApp
+        </a>
+      </div>
+      <form class="contato-form" onsubmit="enviarContato(event)">
+        <input type="text"     id="nome"     placeholder="Seu nome"    required />
+        <input type="email"    id="email"    placeholder="Seu e-mail"  required />
+        <input type="tel"      id="telefone" placeholder="Telefone / WhatsApp" />
+        <textarea              id="mensagem" placeholder="Descreva sua necessidade..." rows="4" required></textarea>
+        <button type="submit" class="btn btn-green">Enviar Mensagem</button>
+        <p id="form-status"></p>
+      </form>
+    </div>
+  </div>
+</section>
+
+<!-- ===== FOOTER ===== -->
+<footer>
+  <div class="container footer-inner">
+    <div class="logo">
+      <span class="logo-icon">⚡</span>
+      <span>BB<strong>DATI</strong></span>
+    </div>
+    <p>© 2026 BBDATI Tecnologia e Suporte. Todos os direitos reservados.</p>
+    <a href="area-cliente/login.html" class="footer-link">Área do Cliente</a>
+  </div>
+</footer>
+
+<!-- ===== BOTÃO FLUTUANTE WHATSAPP ===== -->
+<a href="https://wa.me/5542999543974" target="_blank" class="whatsapp-float" title="Falar no WhatsApp">
+  💬
+</a>
+
+<script src="script.js?v=20261212-rustdesk"></script>
+</body>
+</html>

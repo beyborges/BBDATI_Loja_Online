@@ -342,7 +342,7 @@
     <div class="nav-item" data-section="downloads" onclick="showSection('downloads', this)">
       📦 Downloads
     </div>
-    <div class="nav-item" data-section="suporte-remoto" onclick="showSection('suporte-remoto', this); carregarCodigosSuporte()">
+    <div class="nav-item" data-section="suporte-remoto" onclick="showSection('suporte-remoto', this)">
       🖥️ Acesso Remoto
     </div>
   </aside>
@@ -497,51 +497,13 @@
       <div class="panel-header">
         <div>
           <h1>🖥️ Acesso Remoto</h1>
-          <p>Gere um código temporário e envie ao cliente para iniciar o atendimento</p>
+          <p>Download do RustDesk com senha; conexão pelo ID e autenticação padrão do aplicativo.</p>
         </div>
-        <a href="../api_remote/support_codes.php?action=technician_download" download class="btn-add" style="text-decoration:none">⬇ Baixar módulo do técnico</a>
+        <a href="../#acesso-remoto" target="_blank" rel="noopener" class="btn-add" style="text-decoration:none">Abrir página de download</a>
       </div>
-      <div class="remote-admin-grid">
-        <div class="remote-admin-card">
-          <div style="font-size:16px;font-weight:700;margin-bottom:6px">Novo atendimento</div>
-          <p style="color:var(--muted);font-size:13px;margin-bottom:18px">O código expira em 30 minutos e só pode ser usado uma vez.</p>
-          <form onsubmit="gerarCodigoSuporte(event)">
-            <div class="form-group">
-              <label for="support-customer">Cliente ou empresa (opcional)</label>
-              <input id="support-customer" type="text" maxlength="100" placeholder="Ex.: João — Empresa ABC" />
-            </div>
-            <button class="btn-save" id="btn-generate-support" type="submit" style="width:100%;padding:11px">Gerar código de acesso</button>
-          </form>
-          <div id="support-code-result" style="display:none;margin-top:18px;background:var(--bg);border:1px solid var(--accent);border-radius:12px;padding:18px;text-align:center">
-            <div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Código para enviar ao cliente</div>
-            <div id="support-code-value" style="font:800 28px/1.4 Consolas,monospace;letter-spacing:3px;color:var(--accent);margin:7px 0"></div>
-            <div id="support-code-expiry" style="font-size:12px;color:var(--muted);margin-bottom:12px"></div>
-            <div style="font-size:12px;color:var(--yellow);margin:-2px 0 12px">⚠ Este código é usado somente no site do cliente. Não digite no RustDesk.</div>
-            <button type="button" class="btn-edit" onclick="copiarCodigoSuporte()" id="btn-copy-support">📋 Copiar código</button>
-          </div>
-          <div style="margin-top:18px;border-top:1px solid var(--border);padding-top:16px;color:var(--muted);font-size:12px;line-height:1.7">
-            <strong style="color:var(--text)">Como funciona</strong><br>
-            1. Gere e envie o código ao cliente.<br>
-            2. O cliente acessa o menu “Acesso Remoto”.<br>
-            3. No outro computador, ele clica em “Instalar”, aceita o UAC e mantém o RustDesk aberto.<br>
-            4. Ele informa ao técnico o ID exibido no RustDesk.<br>
-            5. Clique em “Informar ID” e cadastre o número.<br>
-            6. Clique em “Acessar”; o cliente autoriza a conexão.
-          </div>
-        </div>
-        <div class="remote-admin-card">
-          <div style="display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:14px">
-            <div><div style="font-size:16px;font-weight:700">Atendimentos recentes</div><div style="font-size:12px;color:var(--muted);margin-top:3px">Situação dos códigos gerados</div></div>
-            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
-              <button class="btn-edit" style="border-color:var(--red);color:#fca5a5;white-space:nowrap" onclick="limparAcessosAntigos()">🗑 Limpar antigos</button>
-              <button class="btn-edit" onclick="carregarCodigosSuporte()">↻ Atualizar</button>
-            </div>
-          </div>
-          <div class="table-wrap" style="border:0">
-            <table class="support-table"><thead><tr><th>Cliente</th><th>ID remoto</th><th>Criado</th><th>Status</th><th>Ação</th></tr></thead>
-              <tbody id="support-codes-body"><tr class="loading-row"><td colspan="5">Abra esta área para carregar.</td></tr></tbody></table>
-          </div>
-        </div>
+      <div class="remote-admin-card" style="max-width:720px">
+        <strong>Como atender</strong>
+        <p style="color:var(--muted);line-height:1.7;margin-top:12px">Envie ao cliente o endereço <a href="../#acesso-remoto" target="_blank" rel="noopener">bbdati.com.br/#acesso-remoto</a> e a senha de download combinada. Após abrir o RustDesk, o cliente informa o ID exibido. A conexão segue a senha temporária ou a autorização solicitada pelo próprio RustDesk.</p>
       </div>
     </div>
 
