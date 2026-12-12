@@ -44,6 +44,7 @@ def main() -> None:
     (DOCS / ".nojekyll").touch()
     index = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
     index = index.replace('href="/static/', 'href="./static/').replace('src="/static/', 'src="./static/')
+    index = index.replace('  <link rel="manifest" href="static/manifest.json" />\n', '')
     index = index.replace('<div id="app"></div>', '<div id="demo-banner" style="background:#fef3c7;color:#78350f;padding:9px 16px;text-align:center;font:600 13px system-ui;">DEMONSTRAÇÃO ONLINE — dados salvos somente neste navegador; sem emissão fiscal real. Login: master / Demo@2026</div>\n  <div id="app"></div>')
     index = index.replace('<script type="module"', '<script>window.__MODAFISCAL_DEMO__ = true;</script>\n  <script type="module"')
     (DOCS / "index.html").write_text(index, encoding="utf-8")

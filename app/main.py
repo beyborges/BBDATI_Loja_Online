@@ -126,6 +126,12 @@ def serve_index():
     return FileResponse(str(index_file))
 
 
+@app.get("/sw.js")
+def serve_service_worker():
+    return FileResponse(str(STATIC_DIR / "sw.js"), media_type="application/javascript",
+                        headers={"Cache-Control": "no-store"})
+
+
 # ── Authentication ─────────────────────────────────────────────────────────────
 
 @app.post("/api/auth/login")

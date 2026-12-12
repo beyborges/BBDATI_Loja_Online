@@ -602,6 +602,21 @@ $cert = $req.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-1), [DateTimeOffset
         st_login, _ = self._req("POST", "/api/auth/login", {"username": "master", "password": "AnotherStrongMasterPassword@2026"})
         self.assertEqual(st_login, 200)
 
+    def test_09_installable_mobile_app_assets(self):
+        with urllib.request.urlopen(f"{self.base_url}/static/manifest.json", timeout=10) as response:
+            self.assertEqual(response.status, 200)
+            manifest = json.load(response)
+        self.assertEqual(manifest["display"], "standalone")
+        self.assertEqual(manifest["start_url"], "../")
+        self.assertEqual({icon["sizes"] for icon in manifest["icons"]}, {"192x192", "512x512"})
+        for icon in manifest["icons"]:
+            with urllib.request.urlopen(f"{self.base_url}/static/{icon['src']}", timeout=10) as response:
+                self.assertEqual(response.status, 200)
+                self.assertTrue(response.read().startswith(b"\x89PNG\r\n\x1a\n"))
+        with urllib.request.urlopen(f"{self.base_url}/sw.js", timeout=10) as response:
+            self.assertEqual(response.status, 200)
+            self.assertIn("no-store", response.headers.get("Cache-Control", ""))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

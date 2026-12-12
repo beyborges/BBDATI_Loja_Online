@@ -1,11 +1,11 @@
-import { apiFetch, escapeHtml } from "./api.js?v=20261212print1";
-import { renderLogin } from "./views/login.js?v=20261212print1";
-import { renderDashboard } from "./views/dashboard.js?v=20261212print1";
+import { apiFetch, escapeHtml, showToast } from "./api.js?v=20261212app1";
+import { renderLogin } from "./views/login.js?v=20261212app1";
+import { renderDashboard } from "./views/dashboard.js?v=20261212app1";
 import { renderProducts } from "./views/products.js?v=20261211";
-import { renderPdv } from "./views/pdv.js?v=20261212print1";
-import { renderCash } from "./views/cash.js?v=20261212print1";
-import { renderSales } from "./views/sales.js?v=20261212print1";
-import { renderSettings } from "./views/settings.js?v=20261212print1";
+import { renderPdv } from "./views/pdv.js?v=20261212app1";
+import { renderCash } from "./views/cash.js?v=20261212app1";
+import { renderSales } from "./views/sales.js?v=20261212app1";
+import { renderSettings } from "./views/settings.js?v=20261212app1";
 import { renderControl } from "./views/control.js?v=20261211mobile2";
 
 const ICONS = {
@@ -33,6 +33,67 @@ let currentRoute = "dashboard";
 
 const appEl = document.getElementById("app");
 const mobileNav = window.matchMedia("(max-width: 768px)");
+let installPromptEvent = null;
+
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  installPromptEvent = event;
+});
+window.addEventListener("appinstalled", () => {
+  installPromptEvent = null;
+  showToast("AppCelular instalado. Abra o ModaFiscal pelo novo ícone.", "success");
+});
+
+function showInstallHelp() {
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent);
+  const android = /Android/.test(navigator.userAgent);
+  const instructions = ios
+    ? "No navegador do iPhone, toque em Compartilhar e depois em Adicionar à Tela de Início. Confirme em Adicionar."
+    : android
+      ? "No Chrome do celular, toque no menu ⋮ e escolha Instalar app ou Adicionar à tela inicial. Confirme a instalação."
+      : "No Chrome ou Edge, use o ícone de instalação na barra de endereço ou escolha Instalar ModaFiscal no menu do navegador.";
+  const modalRoot = document.getElementById("modal-root");
+  modalRoot.innerHTML = `
+    <div class="modal-backdrop" id="install-backdrop">
+      <div class="modal-box" style="max-width:460px;">
+        <div class="modal-head"><strong>Instalar AppCelular</strong><button type="button" class="btn btn-outline btn-sm" id="install-close">Fechar</button></div>
+        <div class="modal-body">
+          <p>${instructions}</p>
+          <p class="form-hint">O ícone abrirá este sistema. É necessária conexão com a internet para usar a loja e os recursos fiscais.</p>
+        </div>
+      </div>
+    </div>`;
+  const close = () => { modalRoot.innerHTML = ""; };
+  modalRoot.querySelector("#install-close").addEventListener("click", close);
+  modalRoot.querySelector("#install-backdrop").addEventListener("click", (event) => {
+    if (event.target.id === "install-backdrop") close();
+  });
+}
+
+async function installApp() {
+  if (window.matchMedia("(display-mode: standalone)").matches || navigator.standalone) {
+    showToast("O AppCelular já está instalado neste dispositivo.", "info");
+    return;
+  }
+  if (installPromptEvent) {
+    const promptEvent = installPromptEvent;
+    installPromptEvent = null;
+    try {
+      await promptEvent.prompt();
+      const choice = await promptEvent.userChoice;
+      if (choice?.outcome === "accepted") return;
+    } catch {
+      // The browser may stop offering the prompt; show its manual install path.
+    }
+  }
+  showInstallHelp();
+}
+
+if ("serviceWorker" in navigator && !window.__MODAFISCAL_DEMO__) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register(new URL("../../sw.js", import.meta.url).href).catch(() => {});
+  });
+}
 
 function setMenuOpen(open) {
   const shell = appEl.querySelector(".app-shell");
@@ -138,6 +199,7 @@ function renderShell() {
             <span aria-hidden="true">☰</span> Menu
           </button>
           <h1>${escapeHtml(activeMeta.title)}</h1>
+          ${window.__MODAFISCAL_DEMO__ ? "" : '<button id="app-install-btn" class="btn btn-outline app-install-btn" type="button">⬇ AppCelular</button>'}
           <div class="topbar-meta">
             <span class="badge badge-success">SEFAZ SP • NFC-e 65 / NF-e 55</span>
             <span class="badge badge-primary">NT 2025.002 IBS/CBS</span>
@@ -157,6 +219,7 @@ function renderShell() {
     appEl.querySelector("#menu-toggle").focus();
   });
   appEl.querySelector("#menu-backdrop").addEventListener("click", () => setMenuOpen(false));
+  appEl.querySelector("#app-install-btn")?.addEventListener("click", installApp);
   setMenuOpen(false);
 
   appEl.querySelector("#logout-btn").addEventListener("click", async () => {
