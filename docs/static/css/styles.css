@@ -315,6 +315,25 @@ body {
 #install-backdrop .modal-foot { flex-wrap: wrap; }
 #install-backdrop .modal-foot .btn { min-height: 44px; }
 #install-copy { flex: 1; }
+.period-toolbar { display:flex;align-items:end;flex-wrap:wrap;gap:12px;margin-bottom:18px; }
+.period-toolbar > div:first-child { margin-right:auto; }
+.period-toolbar label { display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600; }
+.period-toolbar input,.period-toolbar select { min-width:145px; }
+.report-sheet { padding:22px; }
+.report-heading { display:flex;justify-content:space-between;gap:14px;align-items:start;border-bottom:1px solid var(--border);padding-bottom:16px;margin-bottom:18px; }
+.report-heading h2 { margin:4px 0 6px; }
+.report-summary { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:18px; }
+.report-summary > div { border:1px solid var(--border);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:4px; }
+.report-summary span { color:var(--text-muted);font-size:12px; }
+.report-summary strong { font-size:17px; }
+.report-empty { text-align:center;padding:22px;color:var(--text-muted); }
+@media (max-width:768px) {
+  .period-toolbar > div:first-child { width:100%; }
+  .period-toolbar label { flex:1;min-width:130px; }
+  .period-toolbar input,.period-toolbar select { min-width:0;width:100%; }
+  .report-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .report-heading { flex-wrap:wrap; }
+}
 
 .content {
   padding: 24px 26px 40px;
@@ -922,6 +941,11 @@ tr:hover td {
 
 @media print {
   body * { visibility: hidden; }
+  body.print-report #report-print, body.print-report #report-print * { visibility: visible; }
+  body.print-report #report-print { position:absolute;left:0;top:0;width:100%;box-shadow:none;border:0;padding:0; }
+  body.print-report .sidebar, body.print-report .topbar { display:none; }
+  body.print-report .report-sheet table { font-size:10px; }
+  body.print-report .report-sheet tr { break-inside:avoid; }
   #printable-danfe, #printable-danfe * { visibility: visible; }
   #printable-danfe {
     position: absolute;

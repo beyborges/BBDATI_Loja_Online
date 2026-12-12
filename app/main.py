@@ -6,7 +6,7 @@ import base64
 import json
 import os
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -511,16 +511,37 @@ def update_fiscal_config(payload: FiscalConfigInput, _: dict = Depends(require_m
 
 # ── Master Dashboard ───────────────────────────────────────────────────────────
 
+def _report_period(start_date: str, end_date: str) -> tuple[str, str]:
+    today = date.today()
+    first_day = today.replace(day=1).isoformat()
+    start_date = start_date or first_day
+    end_date = end_date or today.isoformat()
+    try:
+        start = date.fromisoformat(start_date)
+        end = date.fromisoformat(end_date)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Informe datas válidas no formato AAAA-MM-DD.") from exc
+    if start.isoformat() != start_date or end.isoformat() != end_date or start > end:
+        raise HTTPException(status_code=422, detail="O período informado é inválido.")
+    return start_date, end_date
+
 @app.get("/api/dashboard")
-def get_dashboard(_: dict = Depends(require_module("dashboard"))):
+def get_dashboard(
+    start_date: str = Query(""),
+    end_date: str = Query(""),
+    _: dict = Depends(require_module("dashboard")),
+):
+    start_date, end_date = _report_period(start_date, end_date)
     with db_session() as conn:
         cfg = _safe_fiscal_config(conn.execute("SELECT * FROM fiscal_config WHERE id = 1").fetchone())
 
         active_sales = conn.execute(
-            "SELECT * FROM sales WHERE status != 'CANCELADA' ORDER BY created_at DESC"
+            "SELECT * FROM sales WHERE status != 'CANCELADA' AND substr(created_at, 1, 10) BETWEEN ? AND ? ORDER BY created_at DESC",
+            (start_date, end_date),
         ).fetchall()
         all_sales = conn.execute(
-            "SELECT * FROM sales ORDER BY created_at DESC LIMIT 12"
+            "SELECT * FROM sales WHERE substr(created_at, 1, 10) BETWEEN ? AND ? ORDER BY created_at DESC LIMIT 12",
+            (start_date, end_date),
         ).fetchall()
 
         today_str = datetime.now().strftime("%Y-%m-%d")
@@ -574,11 +595,12 @@ def get_dashboard(_: dict = Depends(require_module("dashboard"))):
                    ROUND(SUM(total), 2) AS total,
                    COUNT(*) AS qtd
             FROM sales
-            WHERE status != 'CANCELADA'
+            WHERE status != 'CANCELADA' AND substr(created_at, 1, 10) BETWEEN ? AND ?
             GROUP BY substr(created_at, 1, 10)
             ORDER BY dia ASC
             LIMIT 14
-            """
+            """,
+            (start_date, end_date),
         ).fetchall()
 
         # Revenue by NCM chapter (61 Malha vs 62 Tecido Plano)
@@ -593,9 +615,10 @@ def get_dashboard(_: dict = Depends(require_module("dashboard"))):
                    SUM(si.quantidade) AS pecas
             FROM sale_items si
             JOIN sales s ON s.id = si.sale_id
-            WHERE s.status != 'CANCELADA'
+            WHERE s.status != 'CANCELADA' AND substr(s.created_at, 1, 10) BETWEEN ? AND ?
             GROUP BY grupo
-            """
+            """,
+            (start_date, end_date),
         ).fetchall()
 
         # Payment methods breakdown
@@ -606,13 +629,15 @@ def get_dashboard(_: dict = Depends(require_module("dashboard"))):
                    COUNT(*) AS qtd
             FROM sale_payments sp
             JOIN sales s ON s.id = sp.sale_id
-            WHERE s.status != 'CANCELADA'
+            WHERE s.status != 'CANCELADA' AND substr(s.created_at, 1, 10) BETWEEN ? AND ?
             GROUP BY sp.descricao_pag
             ORDER BY total DESC
-            """
+            """,
+            (start_date, end_date),
         ).fetchall()
 
         return {
+            "periodo": {"inicio": start_date, "fim": end_date},
             "empresa": {
                 "nome_fantasia": cfg["nome_fantasia"],
                 "razao_social": cfg["razao_social"],
@@ -665,6 +690,65 @@ def get_dashboard(_: dict = Depends(require_module("dashboard"))):
                 }
                 for s in all_sales
             ],
+        }
+
+
+@app.get("/api/reports")
+def get_reports(
+    start_date: str = Query(""),
+    end_date: str = Query(""),
+    _: dict = Depends(require_module("reports")),
+):
+    start_date, end_date = _report_period(start_date, end_date)
+    with db_session() as conn:
+        cfg = conn.execute("SELECT nome_fantasia, razao_social, cnpj FROM fiscal_config WHERE id = 1").fetchone()
+        sales = [dict(row) for row in conn.execute(
+            """SELECT id, created_at, modelo, serie, numero, dest_nome, status, total,
+                      total_ibs, total_cbs
+               FROM sales WHERE substr(created_at, 1, 10) BETWEEN ? AND ?
+               ORDER BY created_at DESC, id DESC""",
+            (start_date, end_date),
+        ).fetchall()]
+        active = [sale for sale in sales if sale["status"] != "CANCELADA"]
+        movements = [dict(row) for row in conn.execute(
+            """SELECT id, register_id, created_at, movement_type, payment_method,
+                      description, user_name, amount
+               FROM cash_movements WHERE substr(created_at, 1, 10) BETWEEN ? AND ?
+               ORDER BY created_at DESC, id DESC""",
+            (start_date, end_date),
+        ).fetchall()]
+        registers = [dict(row) for row in conn.execute(
+            """SELECT id, opened_at, closed_at, opened_by_name, closed_by_name,
+                      opening_balance, closing_balance_expected, closing_balance_counted,
+                      notes, closing_notes, status
+               FROM cash_registers
+               WHERE substr(opened_at, 1, 10) BETWEEN ? AND ?
+                  OR substr(closed_at, 1, 10) BETWEEN ? AND ?
+               ORDER BY id DESC""",
+            (start_date, end_date, start_date, end_date),
+        ).fetchall()]
+        totals_by_type = {
+            movement_type: round(sum(float(m["amount"]) for m in movements if m["movement_type"] == movement_type), 2)
+            for movement_type in ("ABERTURA", "VENDA", "SUPRIMENTO", "SANGRIA", "ESTORNO")
+        }
+        return {
+            "periodo": {"inicio": start_date, "fim": end_date},
+            "empresa": dict(cfg) if cfg else {},
+            "vendas": {
+                "resumo": {
+                    "quantidade": len(active),
+                    "canceladas": len(sales) - len(active),
+                    "total": round(sum(float(s["total"]) for s in active), 2),
+                    "nfce": sum(s["modelo"] == "65" for s in active),
+                    "nfe": sum(s["modelo"] == "55" for s in active),
+                },
+                "items": sales,
+            },
+            "caixa": {
+                "resumo": totals_by_type,
+                "movimentacoes": movements,
+                "caixas": registers,
+            },
         }
 
 

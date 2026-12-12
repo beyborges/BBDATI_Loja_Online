@@ -3,7 +3,7 @@
 
 const DATA_KEY = "modafiscal-pages-demo-v1";
 const SESSION_KEY = "modafiscal-pages-session-v1";
-const MODULES = ["dashboard", "pdv", "caixa", "products", "sales", "settings", "controle"];
+const MODULES = ["dashboard", "pdv", "caixa", "products", "sales", "reports", "settings", "controle"];
 const PAYMENT = { "01": "Dinheiro", "03": "Cartão de Crédito", "04": "Cartão de Débito", "17": "PIX", "99": "Outros" };
 let databasePromise;
 
@@ -18,6 +18,10 @@ async function database() {
     try {
       const saved = JSON.parse(localStorage.getItem(DATA_KEY));
       if (saved?.products && saved?.users && saved?.sales) {
+        if (!saved.modules?.some((module) => module.id === "reports")) {
+          saved.modules = [...(saved.modules || []), { id: "reports", label: "Relatório", description: "Vendas e caixa por período, com impressão" }];
+          save(saved);
+        }
         const master = saved.users.find((user) => user.username === "master");
         if (master?.password) {
           delete master.password;
@@ -87,9 +91,9 @@ function cashSummary(register) {
   return register;
 }
 
-function dashboard(db) {
+function dashboard(db, startDate, endDate) {
   const data = clone(db.dashboard);
-  const active = db.sales.filter((sale) => sale.status !== "CANCELADA");
+  const active = db.sales.filter((sale) => sale.status !== "CANCELADA" && sale.created_at.slice(0, 10) >= startDate && sale.created_at.slice(0, 10) <= endDate);
   const today = now().slice(0, 10);
   const month = today.slice(0, 7);
   const total = (key) => money(active.reduce((sum, sale) => sum + Number(sale[key] || 0), 0));
@@ -124,8 +128,29 @@ function dashboard(db) {
   }
   data.graficos = { vendas_por_dia: [...byDay.values()].sort((a, b) => b.dia.localeCompare(a.dia)).slice(0, 7), vendas_por_pagamento: [...byPayment.values()], vendas_por_capitulo_ncm: [...byNcm.values()] };
   data.alertas_estoque = alerts.map((product) => ({ codigo_interno: product.codigo_interno, descricao: product.descricao, estoque_total: product.estoque_total, variacoes_baixas: product.variants.filter((variant) => variant.estoque <= variant.estoque_minimo).map((variant) => `${variant.tamanho}/${variant.cor}`) }));
-  data.ultimas_vendas = clone([...db.sales].sort((a, b) => b.id - a.id).slice(0, 12));
+  data.ultimas_vendas = clone(db.sales.filter((sale) => sale.created_at.slice(0, 10) >= startDate && sale.created_at.slice(0, 10) <= endDate).sort((a, b) => b.id - a.id).slice(0, 12));
+  data.periodo = { inicio: startDate, fim: endDate };
   return data;
+}
+
+function reportPeriod(query) {
+  const today = now().slice(0, 10);
+  const inicio = query.get("start_date") || `${today.slice(0, 7)}-01`;
+  const fim = query.get("end_date") || today;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(inicio) || !/^\d{4}-\d{2}-\d{2}$/.test(fim) || inicio > fim) fail(422, "O período informado é inválido.");
+  return { inicio, fim };
+}
+
+function reports(db, query) {
+  const periodo = reportPeriod(query);
+  const inside = (value) => String(value || "").slice(0, 10) >= periodo.inicio && String(value || "").slice(0, 10) <= periodo.fim;
+  const sales = db.sales.filter((sale) => inside(sale.created_at)).sort((a, b) => b.id - a.id);
+  const active = sales.filter((sale) => sale.status !== "CANCELADA");
+  const registers = [...(db.cash.history || []), db.cash.open_register].filter(Boolean);
+  const relevantRegisters = registers.filter((reg) => inside(reg.opened_at) || inside(reg.closed_at));
+  const movements = registers.flatMap((reg) => reg.movements || []).filter((m) => inside(m.created_at)).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  const totals = Object.fromEntries(["ABERTURA", "VENDA", "SUPRIMENTO", "SANGRIA", "ESTORNO"].map((type) => [type, money(movements.filter((m) => m.movement_type === type).reduce((sum, m) => sum + Number(m.amount), 0))]));
+  return { periodo, empresa: { nome_fantasia: db.config.nome_fantasia, razao_social: db.config.razao_social, cnpj: db.config.cnpj }, vendas: { resumo: { quantidade: active.length, canceladas: sales.length - active.length, total: money(active.reduce((sum, sale) => sum + Number(sale.total), 0)), nfce: active.filter((sale) => sale.modelo === "65").length, nfe: active.filter((sale) => sale.modelo === "55").length }, items: clone(sales) }, caixa: { resumo: totals, movimentacoes: clone(movements), caixas: clone(relevantRegisters) } };
 }
 
 function saleList(db, query) {
@@ -219,7 +244,8 @@ export async function demoApiFetch(path, options = {}) {
     return { fields: clone(db.fields) };
   }
   if (route === "/api/fiscal/certificate") fail(422, "A demonstração online não aceita certificados digitais.");
-  if (route === "/api/dashboard") { requireModule(user, "dashboard"); return dashboard(db); }
+  if (route === "/api/dashboard") { requireModule(user, "dashboard"); const period = reportPeriod(url.searchParams); return dashboard(db, period.inicio, period.fim); }
+  if (route === "/api/reports") { requireModule(user, "reports"); return reports(db, url.searchParams); }
   if (route === "/api/products/validate" && method === "POST") { requireModule(user, "products"); return productValidation(body); }
   if (route === "/api/products") {
     requireModule(user, "products", "pdv");

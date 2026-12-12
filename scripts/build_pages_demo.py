@@ -35,7 +35,7 @@ def main() -> None:
             "cash": api.get_cash_status(None),
             "users": api.list_users({"username": "master"})["users"],
             "modules": api.MODULE_DEFINITIONS,
-            "dashboard": api.get_dashboard(None),
+            "dashboard": api.get_dashboard(start_date="", end_date="", _=None),
         }
 
     DOCS.mkdir(exist_ok=True)

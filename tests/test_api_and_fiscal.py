@@ -617,6 +617,28 @@ $cert = $req.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-1), [DateTimeOffset
             self.assertEqual(response.status, 200)
             self.assertIn("no-store", response.headers.get("Cache-Control", ""))
 
+    def test_10_dashboard_period_and_reports(self):
+        status, login = self._req("POST", "/api/auth/login", {"username": "master", "password": "AnotherStrongMasterPassword@2026"})
+        self.assertEqual(status, 200)
+        headers = {"Authorization": f"Bearer {login['token']}"}
+        status_dash, dashboard = self._req("GET", "/api/dashboard", headers=headers)
+        self.assertEqual(status_dash, 200)
+        self.assertTrue(dashboard["periodo"]["inicio"].endswith("-01"))
+        status_empty, empty = self._req("GET", "/api/dashboard?start_date=2099-01-01&end_date=2099-01-31", headers=headers)
+        self.assertEqual(status_empty, 200)
+        self.assertEqual(empty["kpis"]["qtd_vendas"], 0)
+        self.assertEqual(empty["kpis"]["faturamento_total"], 0)
+        self.assertEqual(empty["graficos"]["vendas_por_dia"], [])
+        status_reports, report = self._req("GET", "/api/reports", headers=headers)
+        self.assertEqual(status_reports, 200)
+        self.assertIn("vendas", report)
+        self.assertIn("caixa", report)
+        self.assertAlmostEqual(report["vendas"]["resumo"]["total"], dashboard["kpis"]["faturamento_total"], places=2)
+        status_invalid, _ = self._req("GET", "/api/reports?start_date=2026-12-31&end_date=2026-12-01", headers=headers)
+        self.assertEqual(status_invalid, 422)
+        status_unauth, _ = self._req("GET", "/api/reports")
+        self.assertEqual(status_unauth, 401)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -1,17 +1,24 @@
 import { apiFetch, brl, escapeHtml, formatCnpj } from "../api.js";
-import { openFiscalDocumentModal } from "./receipt_modal.js?v=20261212ios1";
+import { openFiscalDocumentModal } from "./receipt_modal.js?v=20261212report1";
 
 const CRT_LABELS = {
   1: "Simples Nacional",
   2: "Simples Nacional (Excesso)",
   3: "Regime Normal (Presumido/Real)",
 };
+let selectedPeriod = null;
+
+function currentMonthPeriod() {
+  const today = new Date().toLocaleDateString("sv-SE");
+  return { inicio: `${today.slice(0, 7)}-01`, fim: today };
+}
 
 export async function renderDashboard(container, navigate) {
   container.innerHTML = `<div class="card">Carregando indicadores da Dashboard Master...</div>`;
 
   try {
-    const data = await apiFetch("/api/dashboard");
+    const period = selectedPeriod || currentMonthPeriod();
+    const data = await apiFetch(`/api/dashboard?start_date=${period.inicio}&end_date=${period.fim}`);
     const { empresa, kpis, previsao_tributaria: trib, graficos, alertas_estoque, ultimas_vendas } = data;
 
     const maxDia = Math.max(1, ...(graficos.vendas_por_dia.map((d) => d.total) || [1]));
@@ -19,6 +26,13 @@ export async function renderDashboard(container, navigate) {
     const maxPag = Math.max(1, ...(graficos.vendas_por_pagamento.map((d) => d.total) || [1]));
 
     container.innerHTML = `
+      <form id="dashboard-period" class="card period-toolbar">
+        <div><strong>Período da dashboard</strong><div class="form-hint">Vendas, tributos e gráficos conforme as datas selecionadas.</div></div>
+        <label>De <input type="date" name="inicio" value="${period.inicio}" required /></label>
+        <label>Até <input type="date" name="fim" value="${period.fim}" required /></label>
+        <button type="submit" class="btn btn-primary btn-sm">Aplicar</button>
+        <button type="button" id="dashboard-current-month" class="btn btn-outline btn-sm">Mês atual</button>
+      </form>
       <div class="alert alert-info" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
         <div>
           <strong>${escapeHtml(empresa.nome_fantasia)}</strong> • CNPJ <span class="mono">${formatCnpj(empresa.cnpj)}</span> •
@@ -33,9 +47,9 @@ export async function renderDashboard(container, navigate) {
 
       <div class="kpi-grid">
         <div class="kpi-card">
-          <div class="kpi-label">Faturamento Total</div>
+          <div class="kpi-label">Faturamento do Período</div>
           <div class="kpi-value">${brl(kpis.faturamento_total)}</div>
-          <div class="kpi-sub">Hoje: ${brl(kpis.faturamento_hoje)} • Mês: ${brl(kpis.faturamento_mes)}</div>
+          <div class="kpi-sub">${period.inicio.split("-").reverse().join("/")} a ${period.fim.split("-").reverse().join("/")} • Ticket médio: ${brl(kpis.ticket_medio)}</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Cupons / Notas Previstas</div>
@@ -212,6 +226,21 @@ export async function renderDashboard(container, navigate) {
       </div>
     `;
 
+    container.querySelector("#dashboard-period").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const inicio = form.elements.inicio.value;
+      const fim = form.elements.fim.value;
+      if (inicio > fim) { form.elements.fim.setCustomValidity("A data final deve ser igual ou posterior à inicial."); form.reportValidity(); return; }
+      form.elements.fim.setCustomValidity("");
+      selectedPeriod = { inicio, fim };
+      renderDashboard(container, navigate);
+    });
+    container.querySelector("#dashboard-current-month").addEventListener("click", () => {
+      selectedPeriod = currentMonthPeriod();
+      renderDashboard(container, navigate);
+    });
+    container.querySelector('#dashboard-period [name="fim"]').addEventListener("input", (event) => event.currentTarget.setCustomValidity(""));
     container.querySelector("#dash-go-pdv").addEventListener("click", () => navigate("pdv"));
     container.querySelector("#dash-go-prod").addEventListener("click", () => navigate("products"));
     container.querySelector("#dash-ver-vendas").addEventListener("click", () => navigate("sales"));

@@ -1,12 +1,13 @@
-import { apiFetch, escapeHtml, showToast } from "./api.js?v=20261212ios1";
-import { renderLogin } from "./views/login.js?v=20261212ios1";
-import { renderDashboard } from "./views/dashboard.js?v=20261212ios1";
+import { apiFetch, escapeHtml, showToast } from "./api.js?v=20261212report1";
+import { renderLogin } from "./views/login.js?v=20261212report1";
+import { renderDashboard } from "./views/dashboard.js?v=20261212report1";
 import { renderProducts } from "./views/products.js?v=20261211";
-import { renderPdv } from "./views/pdv.js?v=20261212ios1";
-import { renderCash } from "./views/cash.js?v=20261212ios1";
-import { renderSales } from "./views/sales.js?v=20261212ios1";
-import { renderSettings } from "./views/settings.js?v=20261212ios1";
-import { renderControl } from "./views/control.js?v=20261211mobile2";
+import { renderPdv } from "./views/pdv.js?v=20261212report1";
+import { renderCash } from "./views/cash.js?v=20261212report1";
+import { renderSales } from "./views/sales.js?v=20261212report1";
+import { renderReports } from "./views/reports.js?v=20261212report1";
+import { renderSettings } from "./views/settings.js?v=20261212report1";
+import { renderControl } from "./views/control.js?v=20261212report1";
 
 const ICONS = {
   dashboard: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>`,
@@ -14,6 +15,7 @@ const ICONS = {
   caixa: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/><line x1="6" y1="15" x2="10" y2="15"/></svg>`,
   products: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>`,
   sales: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16l3-2 3 2 3-2 3 2 3-2V8z"/><line x1="8" y1="10" x2="16" y2="10"/><line x1="8" y1="14" x2="13" y2="14"/></svg>`,
+  reports: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 2h12l4 4v16H4z"/><path d="M16 2v5h4M8 12h8M8 16h8"/></svg>`,
   settings: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>`,
   controle: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
 };
@@ -24,6 +26,7 @@ const NAV_ITEMS = [
   { id: "caixa", label: "Caixa", title: "Movimentações do Caixa & Fechamento" },
   { id: "products", label: "Cadastro de Produtos", title: "Cadastro de Roupas, Grade & Parâmetros SEFAZ" },
   { id: "sales", label: "Vendas & Prévias", title: "Histórico de Vendas e Prévias Fiscais" },
+  { id: "reports", label: "Relatório", title: "Relatórios de Vendas e Caixa" },
   { id: "settings", label: "Emitente & Regime", title: "Emitente Fiscal, CSC SP & NT 2025.002" },
   { id: "controle", label: "Controle", title: "Controle de Usuários, Senhas & Permissões" },
 ];
@@ -257,6 +260,7 @@ function renderShell() {
   else if (currentRoute === "caixa") renderCash(viewEl);
   else if (currentRoute === "products") renderProducts(viewEl);
   else if (currentRoute === "sales") renderSales(viewEl);
+  else if (currentRoute === "reports") renderReports(viewEl);
   else if (currentRoute === "settings") renderSettings(viewEl);
   else if (currentRoute === "controle") renderControl(viewEl, currentUser);
 }
