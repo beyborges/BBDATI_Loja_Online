@@ -65,7 +65,7 @@ export async function renderAccounting(container) {
           </tr>`).join("") : '<tr><td colspan="7" class="report-empty">Nenhum documento neste período.</td></tr>'}
         </tbody></table></div>
       </div>
-      <p class="form-hint" style="margin-top:14px;">Os XMLs armazenados são assinados; o protocolo consta no CSV. O pacote não inclui o arquivo completo nfeProc nem eventos XML de cancelamento.</p>`;
+      <p class="form-hint" style="margin-top:14px;">Os XMLs armazenados são assinados; os protocolos constam no CSV. Cancelamentos fiscais confirmados incluem o pedido e o retorno da SEFAZ. O pacote não inclui nfeProc nem procEventoNFe consolidado.</p>`;
 
     const form = container.querySelector("#accounting-filter");
     form.addEventListener("submit", (event) => {

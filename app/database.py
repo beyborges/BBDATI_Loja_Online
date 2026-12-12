@@ -151,6 +151,7 @@ CREATE TABLE IF NOT EXISTS sales (
     numero INTEGER NOT NULL,
     chave_acesso TEXT NOT NULL UNIQUE,
     protocolo TEXT NOT NULL,
+    authorization_at TEXT DEFAULT '',
     status TEXT NOT NULL DEFAULT 'PREVISAO_EMITIDA', -- PREVISAO_EMITIDA | CANCELADA
     ambiente INTEGER NOT NULL DEFAULT 2,
     crt_emitente INTEGER NOT NULL,
@@ -176,6 +177,11 @@ CREATE TABLE IF NOT EXISTS sales (
     xml_conteudo TEXT NOT NULL,
     justificativa_cancelamento TEXT DEFAULT '',
     cancelado_em TEXT DEFAULT '',
+    cancel_event_status TEXT DEFAULT '',
+    cancel_event_xml TEXT DEFAULT '',
+    cancel_response_xml TEXT DEFAULT '',
+    cancel_protocol TEXT DEFAULT '',
+    cancel_attempted_at TEXT DEFAULT '',
     user_id INTEGER,
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
     FOREIGN KEY (user_id) REFERENCES users(id)
@@ -290,6 +296,13 @@ def init_db() -> None:
         user_cols = {row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
         if "permissions_json" not in user_cols:
             conn.execute("ALTER TABLE users ADD COLUMN permissions_json TEXT DEFAULT ''")
+        sale_cols = {row["name"] for row in conn.execute("PRAGMA table_info(sales)").fetchall()}
+        for col_name in (
+            "authorization_at", "cancel_event_status", "cancel_event_xml",
+            "cancel_response_xml", "cancel_protocol", "cancel_attempted_at",
+        ):
+            if col_name not in sale_cols:
+                conn.execute(f"ALTER TABLE sales ADD COLUMN {col_name} TEXT DEFAULT ''")
         cash_cols = {row["name"] for row in conn.execute("PRAGMA table_info(cash_registers)").fetchall()}
         if "closing_notes" not in cash_cols:
             conn.execute("ALTER TABLE cash_registers ADD COLUMN closing_notes TEXT DEFAULT ''")

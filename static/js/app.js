@@ -1,14 +1,14 @@
-import { apiFetch, escapeHtml, showToast } from "./api.js?v=20261212account1";
-import { renderLogin } from "./views/login.js?v=20261212account1";
-import { renderDashboard } from "./views/dashboard.js?v=20261212account1";
+import { apiFetch, escapeHtml, showToast } from "./api.js?v=20261212cancel1";
+import { renderLogin } from "./views/login.js?v=20261212cancel1";
+import { renderDashboard } from "./views/dashboard.js?v=20261212cancel1";
 import { renderProducts } from "./views/products.js?v=20261211";
-import { renderPdv } from "./views/pdv.js?v=20261212account1";
-import { renderCash } from "./views/cash.js?v=20261212account1";
-import { renderSales } from "./views/sales.js?v=20261212account1";
-import { renderReports } from "./views/reports.js?v=20261212account1";
-import { renderAccounting } from "./views/accounting.js?v=20261212account1";
-import { renderSettings } from "./views/settings.js?v=20261212account1";
-import { renderControl } from "./views/control.js?v=20261212account1";
+import { renderPdv } from "./views/pdv.js?v=20261212cancel1";
+import { renderCash } from "./views/cash.js?v=20261212cancel1";
+import { renderSales } from "./views/sales.js?v=20261212cancel1";
+import { renderReports } from "./views/reports.js?v=20261212cancel1";
+import { renderAccounting } from "./views/accounting.js?v=20261212cancel1";
+import { renderSettings } from "./views/settings.js?v=20261212cancel1";
+import { renderControl } from "./views/control.js?v=20261212cancel1";
 
 const ICONS = {
   dashboard: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>`,

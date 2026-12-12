@@ -594,6 +594,69 @@ $cert = $req.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-1), [DateTimeOffset
                 windows_root.findtext("ds:Signature/ds:SignedInfo/ds:Reference/ds:DigestValue", namespaces=ns), digest,
             )
 
+    def test_07c_cancel_event_signature_and_sefaz_response(self):
+        import base64
+        import hashlib
+        from unittest.mock import patch
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import padding
+        from lxml import etree
+        from app.cert_manager import protect_cert_password
+        from app.sefaz_client import build_signed_cancel_event, transmit_cancel_event
+
+        pfx_path = Path(self.tmp_dir.name) / "sign_test.pfx"
+        if not pfx_path.exists():
+            from datetime import datetime, timedelta, timezone
+            from cryptography import x509
+            from cryptography.hazmat.primitives import serialization
+            from cryptography.hazmat.primitives.asymmetric import rsa
+            from cryptography.hazmat.primitives.serialization.pkcs12 import serialize_key_and_certificates
+            key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+            name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "CANCEL TEST A1")])
+            now = datetime.now(timezone.utc)
+            cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+                    .serial_number(x509.random_serial_number()).not_valid_before(now - timedelta(days=1))
+                    .not_valid_after(now + timedelta(days=365)).sign(key, hashes.SHA256()))
+            pfx_path.write_bytes(serialize_key_and_certificates(b"cancel-test", key, cert, None, serialization.BestAvailableEncryption(b"Cert@2026")))
+        chave = "35261241413138000108650010000000051123456789"
+        event = build_signed_cancel_event(
+            chave=chave, protocolo="135260000123456", justificativa="Erro de emissão comprovado no teste",
+            cnpj="41413138000108", cuf="35", ambiente=2, pfx_path=str(pfx_path),
+            cert_password_enc=protect_cert_password("Cert@2026"),
+        )
+        root = etree.fromstring(event.encode())
+        inf = root.xpath("//*[local-name()='infEvento']")[0]
+        self.assertEqual(inf.get("Id"), f"ID110111{chave}01")
+        self.assertEqual(inf.xpath("string(./*[local-name()='detEvento']/*[local-name()='xJust'])"), "Erro de emissão comprovado no teste")
+        ns = {"ds": "http://www.w3.org/2000/09/xmldsig#"}
+        info = root.find("ds:Signature/ds:SignedInfo", ns)
+        digest = base64.b64encode(hashlib.sha1(etree.tostring(etree.fromstring(etree.tostring(inf)), method="c14n")).digest()).decode()
+        self.assertEqual(root.findtext("ds:Signature/ds:SignedInfo/ds:Reference/ds:DigestValue", namespaces=ns), digest)
+        cert_der = base64.b64decode(root.findtext("ds:Signature/ds:KeyInfo/ds:X509Data/ds:X509Certificate", namespaces=ns))
+        from cryptography import x509
+        cert = x509.load_der_x509_certificate(cert_der)
+        cert.public_key().verify(
+            base64.b64decode(root.findtext("ds:Signature/ds:SignatureValue", namespaces=ns)),
+            etree.tostring(etree.fromstring(etree.tostring(info)), method="c14n"), padding.PKCS1v15(), hashes.SHA1(),
+        )
+        response = f"<Envelope><retEnvEvento><cStat>128</cStat><retEvento><infEvento><tpAmb>2</tpAmb><chNFe>{chave}</chNFe><tpEvento>110111</tpEvento><cStat>135</cStat><xMotivo>Evento registrado e vinculado</xMotivo><nProt>135260000987654</nProt></infEvento></retEvento></retEnvEvento></Envelope>"
+        with patch("app.sefaz_client._post_event_soap", return_value={"status_code": 200, "body": response}) as post:
+            result = transmit_cancel_event(
+                signed_event=event, pfx_path=str(pfx_path), cert_password_enc="test",
+                uf="SP", modelo="65", ambiente=2, id_lote="000000000000001", chave=chave,
+            )
+        self.assertTrue(result["authorized"])
+        self.assertEqual(result["cStat"], "135")
+        self.assertIn("NFeRecepcaoEvento4.asmx", post.call_args.args[0])
+        self.assertIn("<nfe:envEvento", post.call_args.args[1])
+        soap_root = etree.fromstring(post.call_args.args[1].encode())
+        soap_info = soap_root.xpath("//*[local-name()='evento']/*[local-name()='Signature']/*[local-name()='SignedInfo']")[0]
+        soap_signature = soap_root.xpath("//*[local-name()='evento']/*[local-name()='Signature']/*[local-name()='SignatureValue']")[0].text
+        cert.public_key().verify(base64.b64decode(soap_signature), etree.tostring(soap_info, method="c14n"), padding.PKCS1v15(), hashes.SHA1())
+        soap_inf = soap_root.xpath("//*[local-name()='evento']/*[local-name()='infEvento']")[0]
+        soap_digest = base64.b64encode(hashlib.sha1(etree.tostring(soap_inf, method="c14n")).digest()).decode()
+        self.assertEqual(soap_digest, digest)
+
     def test_08_local_master_reset_revokes_existing_sessions(self):
         old_headers = self._login_master()
         env = {**os.environ, "LOJA_DB_PATH": str(self.db_path), "MODAFISCAL_MASTER_PASSWORD": "AnotherStrongMasterPassword@2026"}
@@ -679,6 +742,75 @@ $cert = $req.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-1), [DateTimeOffset
         self.assertEqual(operator_status, 200)
         forbidden_status, _ = self._req("GET", "/api/accounting", headers={"Authorization": f"Bearer {operator['token']}"})
         self.assertEqual(forbidden_status, 403)
+
+    def test_12_cancel_authorized_only_after_sefaz_confirmation(self):
+        from datetime import datetime, timedelta
+        from unittest.mock import patch
+        from fastapi import HTTPException
+        from app import database, main
+        from app.seed import seed_database
+        from app.schemas import CancelSaleRequest
+
+        db_path = Path(self.tmp_dir.name) / "cancel_flow.db"
+        user = {"id": 1, "full_name": "Master do Sistema"}
+        payload = CancelSaleRequest(justificativa="Erro de emissão no teste de cancelamento")
+        issued = datetime.now().astimezone().isoformat(timespec="seconds")
+        with patch.object(database, "DB_PATH", db_path):
+            database.init_db()
+            with patch.dict(os.environ, {"MODAFISCAL_MASTER_PASSWORD": "TestOnlyCancelPassword@2026"}):
+                seed_database()
+            with database.db_session() as conn:
+                ids = [row[0] for row in conn.execute("SELECT id FROM sales WHERE modelo = '65' ORDER BY id LIMIT 2").fetchall()]
+                self.assertEqual(len(ids), 2)
+                cfg = dict(conn.execute("SELECT * FROM fiscal_config WHERE id = 1").fetchone())
+                cfg["cert_path"] = "test-only.pfx"
+                for sale_id in ids:
+                    conn.execute(
+                        "UPDATE sales SET status = 'AUTORIZADA_HOMOLOG', protocolo = '135260000123456', xml_conteudo = ?, authorization_at = ? WHERE id = ?",
+                        (f"<NFe><dhEmi>{issued}</dhEmi></NFe>", issued, sale_id),
+                    )
+            accepted = {"authorized": True, "matched_event": True, "cStat": "135", "xMotivo": "Evento registrado", "nProt": "135260000987654", "raw_response": "<retEvento/>", "endpoint": "teste"}
+            rejected = {"authorized": False, "matched_event": True, "cStat": "501", "xMotivo": "Prazo expirado", "nProt": "", "raw_response": "<retEvento/>", "endpoint": "teste"}
+            with patch.object(main, "_resolve_cert_for_sefaz", return_value=(cfg, "test-password")), \
+                 patch.object(main, "protect_cert_password", return_value="test-protected"), \
+                 patch.object(main, "build_signed_cancel_event", return_value="<evento/>"):
+                with database.db_session() as conn:
+                    conn.execute("UPDATE sales SET authorization_at = ? WHERE id = ?", ((datetime.now().astimezone() - timedelta(hours=1)).isoformat(timespec="seconds"), ids[0]))
+                with patch.object(main, "transmit_cancel_event") as post:
+                    with self.assertRaises(HTTPException) as expired_error:
+                        main.cancel_sale(ids[0], payload, user)
+                    self.assertEqual(expired_error.exception.status_code, 409)
+                    post.assert_not_called()
+                with database.db_session() as conn:
+                    conn.execute("UPDATE sales SET authorization_at = ? WHERE id = ?", (issued, ids[0]))
+                with patch.object(main, "transmit_cancel_event", return_value=accepted):
+                    canceled = main.cancel_sale(ids[0], payload, user)
+                self.assertEqual(canceled["status"], "CANCELADA")
+                self.assertEqual(canceled["cancel_event_status"], "CONFIRMADO")
+                self.assertEqual(canceled["cancel_protocol"], "135260000987654")
+                with database.db_session() as conn:
+                    self.assertGreater(conn.execute("SELECT COUNT(*) FROM cash_movements WHERE sale_id = ? AND movement_type = 'ESTORNO'", (ids[0],)).fetchone()[0], 0)
+                with patch.object(main, "transmit_cancel_event", return_value=rejected):
+                    with self.assertRaises(HTTPException) as rejected_error:
+                        main.cancel_sale(ids[1], payload, user)
+                self.assertEqual(rejected_error.exception.status_code, 409)
+                with database.db_session() as conn:
+                    row = conn.execute("SELECT status, cancel_event_status FROM sales WHERE id = ?", (ids[1],)).fetchone()
+                    self.assertEqual((row["status"], row["cancel_event_status"]), ("AUTORIZADA_HOMOLOG", "REJEITADO"))
+                    self.assertEqual(conn.execute("SELECT COUNT(*) FROM cash_movements WHERE sale_id = ? AND movement_type = 'ESTORNO'", (ids[1],)).fetchone()[0], 0)
+                with patch.object(main, "transmit_cancel_event", side_effect=OSError("timeout")):
+                    with self.assertRaises(HTTPException) as uncertain_error:
+                        main.cancel_sale(ids[1], payload, user)
+                self.assertEqual(uncertain_error.exception.status_code, 502)
+                with database.db_session() as conn:
+                    row = conn.execute("SELECT status, cancel_event_status FROM sales WHERE id = ?", (ids[1],)).fetchone()
+                    self.assertEqual((row["status"], row["cancel_event_status"]), ("AUTORIZADA_HOMOLOG", "PENDENTE"))
+                with patch.object(main, "consult_nfe_status", return_value={"cStat": "101", "xMotivo": "Cancelamento homologado", "cancel_protocol": "135260000987654", "raw_response": "<retConsSitNFe/>"}):
+                    reconciled = main.check_cancel_result(ids[1], user)
+                self.assertTrue(reconciled["confirmed"])
+                self.assertEqual(reconciled["sale"]["status"], "CANCELADA")
+            expired = {"status": "AUTORIZADA_HOMOLOG", "modelo": "65", "xml_conteudo": f"<NFe><dhEmi>{(datetime.now().astimezone() - timedelta(hours=1)).isoformat(timespec='seconds')}</dhEmi></NFe>", "authorization_at": "", "created_at": issued, "cancel_event_status": ""}
+            self.assertFalse(main._cancel_availability(expired)["cancel_allowed"])
 
 
 if __name__ == "__main__":

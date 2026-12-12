@@ -8,8 +8,9 @@ import io
 import json
 import os
 import zipfile
+import xml.etree.ElementTree as ET
 from contextlib import asynccontextmanager
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -30,7 +31,10 @@ from app.auth import (
 )
 from app.cert_manager import inspect_pfx_certificate, protect_cert_password, unprotect_cert_password
 from app.database import DB_PATH, db_session, init_db
-from app.sefaz_client import check_sefaz_status_servico, sign_nfe_xml, transmit_nfe_sefaz
+from app.sefaz_client import (
+    build_signed_cancel_event, check_sefaz_status_servico, consult_nfe_status, sign_nfe_xml,
+    transmit_cancel_event, transmit_nfe_sefaz,
+)
 from app.fiscal import (
     CCLASS_TRIB_LIST,
     CEST_VESTUARIO_CATALOG,
@@ -760,7 +764,8 @@ def _accounting_sales(conn, start_date: str, end_date: str) -> list[dict[str, An
         """SELECT id, created_at, modelo, serie, numero, chave_acesso, status,
                   ambiente, protocolo, dest_nome, dest_doc, subtotal, desconto,
                   total, total_icms, total_pis, total_cofins, total_ibs,
-                  total_cbs, total_aprox_tributos, cancelado_em
+                  total_cbs, total_aprox_tributos, cancelado_em,
+                  authorization_at, cancel_event_status, cancel_protocol
            FROM sales WHERE substr(created_at, 1, 10) BETWEEN ? AND ?
            ORDER BY created_at DESC, id DESC""",
         (start_date, end_date),
@@ -833,6 +838,12 @@ def export_accounting(
                  AND status IN ('AUTORIZADA', 'AUTORIZADA_HOMOLOG')
                ORDER BY id""", (start_date, end_date),
         ).fetchall()]
+        cancel_events = [dict(row) for row in conn.execute(
+            """SELECT chave_acesso, cancel_event_xml, cancel_response_xml FROM sales
+               WHERE substr(created_at, 1, 10) BETWEEN ? AND ?
+                 AND cancel_event_status = 'CONFIRMADO'
+               ORDER BY id""", (start_date, end_date),
+        ).fetchall()]
         cash_movements = [dict(row) for row in conn.execute(
             """SELECT register_id, sale_id, created_at, movement_type, payment_method,
                       description, user_name, amount
@@ -842,7 +853,7 @@ def export_accounting(
 
     archive = io.BytesIO()
     with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
-        sale_columns = ["id", "created_at", "modelo", "serie", "numero", "chave_acesso", "status", "ambiente", "protocolo", "dest_nome", "dest_doc", "subtotal", "desconto", "total", "total_icms", "total_pis", "total_cofins", "total_ibs", "total_cbs", "total_aprox_tributos", "cancelado_em"]
+        sale_columns = ["id", "created_at", "modelo", "serie", "numero", "chave_acesso", "status", "ambiente", "protocolo", "dest_nome", "dest_doc", "subtotal", "desconto", "total", "total_icms", "total_pis", "total_cofins", "total_ibs", "total_cbs", "total_aprox_tributos", "cancelado_em", "authorization_at", "cancel_event_status", "cancel_protocol"]
         item_columns = ["sale_id", "n_item", "codigo_interno", "gtin", "descricao", "tamanho", "cor", "ncm", "cest", "cfop", "quantidade", "valor_unitario", "desconto", "valor_total", "csosn_cst", "valor_icms", "valor_pis", "valor_cofins", "valor_ibs", "valor_cbs"]
         pay_columns = ["sale_id", "t_pag", "descricao_pag", "valor"]
         cash_columns = ["register_id", "sale_id", "created_at", "movement_type", "payment_method", "description", "user_name", "amount"]
@@ -854,6 +865,11 @@ def export_accounting(
             folder = "xml_producao" if sale["status"] == "AUTORIZADA" else "xml_homologacao"
             filename = f"{folder}/{'NFCe' if sale['modelo'] == '65' else 'NFe'}_{sale['chave_acesso']}.xml"
             bundle.writestr(filename, sale["xml_conteudo"])
+        for sale in cancel_events:
+            if sale["cancel_event_xml"]:
+                bundle.writestr(f"cancelamentos/{sale['chave_acesso']}_evento_assinado.xml", sale["cancel_event_xml"])
+            if sale["cancel_response_xml"]:
+                bundle.writestr(f"cancelamentos/{sale['chave_acesso']}_retorno_sefaz.xml", sale["cancel_response_xml"])
         summary = _accounting_summary(sales)
         notes = (
             f"EXPORTAÇÃO CONTÁBIL - {start_date} a {end_date}\n"
@@ -863,7 +879,8 @@ def export_accounting(
             f"Cancelados: {summary['cancelados']}\n\n"
             "vendas.csv inclui todos os documentos e seus status. itens.csv, pagamentos.csv e caixa_movimentacoes.csv se relacionam pelo sale_id.\n"
             "Os XMLs incluídos são os assinados armazenados pelo sistema; o protocolo consta em vendas.csv.\n"
-            "Este pacote não contém o XML completo nfeProc com protNFe nem eventos XML de cancelamento.\n"
+            "O pacote inclui pedido assinado e retorno SEFAZ dos cancelamentos confirmados, quando disponíveis.\n"
+            "Este pacote não contém o XML completo nfeProc com protNFe nem procEventoNFe consolidado.\n"
             "Confirme com o escritório se esses arquivos atendem à importação contábil pretendida.\n"
         )
         bundle.writestr("LEIA-ME.txt", notes.encode("utf-8"))
@@ -1570,10 +1587,35 @@ def _get_sale_detail_dict(conn, sale_id: int) -> dict[str, Any]:
     ]
     return {
         **dict(sale),
+        **_cancel_availability(dict(sale)),
         "emitente": cfg,
         "items": items,
         "payments": payments,
     }
+
+
+def _cancel_availability(sale: dict[str, Any]) -> dict[str, Any]:
+    if sale["status"] not in ("AUTORIZADA", "AUTORIZADA_HOMOLOG") or str(sale["modelo"]) != "65":
+        return {"cancel_allowed": False, "cancel_deadline": ""}
+    issued = ""
+    try:
+        root = ET.fromstring(sale.get("xml_conteudo") or "")
+        issued = next((elem.text or "" for elem in root.iter() if elem.tag.split("}")[-1] == "dhEmi"), "")
+    except ET.ParseError:
+        pass
+    base = sale.get("authorization_at") or issued or sale.get("created_at") or ""
+    try:
+        dt = datetime.fromisoformat(base.strip())
+        if dt.tzinfo is None:
+            dt = dt.astimezone()
+        deadline = dt + timedelta(minutes=30)
+        return {
+            "cancel_allowed": datetime.now(timezone.utc) <= deadline.astimezone(timezone.utc)
+                              and sale.get("cancel_event_status") not in ("PENDENTE", "CONFIRMADO"),
+            "cancel_deadline": deadline.isoformat(timespec="seconds"),
+        }
+    except ValueError:
+        return {"cancel_allowed": False, "cancel_deadline": ""}
 
 
 @app.get("/api/sales")
@@ -1601,7 +1643,10 @@ def list_sales(
         result = []
         for r in rows:
             d = dict(r)
+            d.update(_cancel_availability(d))
             d.pop("xml_conteudo", None)
+            d.pop("cancel_event_xml", None)
+            d.pop("cancel_response_xml", None)
             d["qtd_itens"] = conn.execute(
                 "SELECT COALESCE(SUM(quantidade), 0) AS q FROM sale_items WHERE sale_id = ?", (r["id"],)
             ).fetchone()["q"]
@@ -1742,10 +1787,10 @@ def transmit_sale_to_sefaz(
             conn.execute(
                 """
                 UPDATE sales
-                SET status = ?, protocolo = ?, chave_acesso = ?, qrcode_url = ?, xml_conteudo = ?
+                SET status = ?, protocolo = ?, chave_acesso = ?, qrcode_url = ?, xml_conteudo = ?, authorization_at = ?
                 WHERE id = ?
                 """,
-                (new_status, n_prot or sale["protocolo"], chave, qr_url, signed_xml, sale_id),
+                (new_status, n_prot or sale["protocolo"], chave, qr_url, signed_xml, sefaz_res.get("dhRecbto") or datetime.now().astimezone().isoformat(timespec="seconds"), sale_id),
             )
         else:
             # Save the signed XML attempt and updated key/QR for inspection
@@ -1768,66 +1813,157 @@ def transmit_sale_to_sefaz(
 
 @app.post("/api/sales/{sale_id}/cancel")
 def cancel_sale(sale_id: int, payload: CancelSaleRequest, user: dict = Depends(require_module("sales"))):
+    justification = payload.justificativa.strip()
+    if not 15 <= len(justification) <= 255:
+        raise HTTPException(status_code=422, detail="A justificativa deve ter entre 15 e 255 caracteres.")
     with db_session() as conn:
         sale = conn.execute("SELECT * FROM sales WHERE id = ?", (sale_id,)).fetchone()
         if not sale:
             raise HTTPException(status_code=404, detail="Cupom/Nota não encontrado.")
         if sale["status"] == "CANCELADA":
             raise HTTPException(status_code=409, detail="Este documento fiscal já foi cancelado.")
-
-        items = conn.execute("SELECT * FROM sale_items WHERE sale_id = ?", (sale_id,)).fetchall()
-        for item in items:
-            if item["variant_id"]:
-                conn.execute(
-                    "UPDATE product_variants SET estoque = estoque + ? WHERE id = ?",
-                    (int(item["quantidade"]), item["variant_id"]),
-                )
-            else:
-                conn.execute(
-                    "UPDATE products SET estoque_unico = estoque_unico + ? WHERE id = ?",
-                    (int(item["quantidade"]), item["product_id"]),
-                )
-
+        if sale["status"] == "PREVISAO_EMITIDA":
+            _apply_local_cancellation(conn, sale, justification, user)
+            return _get_sale_detail_dict(conn, sale_id)
+        if sale["status"] not in ("AUTORIZADA", "AUTORIZADA_HOMOLOG") or str(sale["modelo"]) != "65":
+            raise HTTPException(status_code=409, detail="Cancelamento fiscal disponível apenas para NFC-e autorizada. NF-e modelo 55 exige rotina própria.")
+        if sale["cancel_event_status"] == "PENDENTE":
+            raise HTTPException(status_code=409, detail="Resultado do pedido anterior ainda indefinido. Consulte a SEFAZ antes de tentar novamente.")
+        if not _cancel_availability(dict(sale))["cancel_allowed"]:
+            raise HTTPException(status_code=409, detail="Prazo normal de 30 minutos para cancelamento da NFC-e expirou. Verifique o procedimento extemporâneo da SEFAZ-SP.")
+        cfg, pwd = _resolve_cert_for_sefaz(conn)
+        if int(cfg["ambiente"]) != int(sale["ambiente"]) or only_digits(cfg["cnpj"]) != sale["chave_acesso"][6:20]:
+            raise HTTPException(status_code=422, detail="Ambiente ou emitente atual difere do cupom autorizado.")
+        password_enc = protect_cert_password(pwd) or ""
+        try:
+            signed_event = build_signed_cancel_event(
+                chave=sale["chave_acesso"], protocolo=sale["protocolo"], justificativa=justification,
+                cnpj=only_digits(cfg["cnpj"]), cuf=str(cfg["cuf"]), ambiente=int(sale["ambiente"]),
+                pfx_path=cfg["cert_path"], cert_password_enc=password_enc,
+            )
+        except (ValueError, OSError) as err:
+            raise HTTPException(status_code=422, detail=str(err)) from err
         conn.execute(
-            """
-            UPDATE sales
-            SET status = 'CANCELADA',
-                justificativa_cancelamento = ?,
-                cancelado_em = datetime('now', 'localtime')
-            WHERE id = ?
-            """,
-            (payload.justificativa.strip(), sale_id),
+            """UPDATE sales SET cancel_event_status = 'PENDENTE', cancel_event_xml = ?,
+                      justificativa_cancelamento = ?,
+                      cancel_response_xml = '', cancel_attempted_at = datetime('now', 'localtime')
+               WHERE id = ?""", (signed_event, justification, sale_id),
         )
 
-        # Estornar movimentação se existir caixa aberto
-        open_reg = conn.execute(
-            "SELECT id FROM cash_registers WHERE status = 'ABERTO' ORDER BY id DESC LIMIT 1"
-        ).fetchone()
-        if open_reg:
-            pays = conn.execute(
-                "SELECT t_pag, descricao_pag, valor FROM sale_payments WHERE sale_id = ?", (sale_id,)
-            ).fetchall()
-            for p in pays:
-                net_val = round(p["valor"] - float(sale["troco"] or 0), 2) if p["t_pag"] == "01" else p["valor"]
-                conn.execute(
-                    """
-                    INSERT INTO cash_movements (
-                        register_id, sale_id, user_id, user_name, movement_type,
-                        payment_method, description, amount
-                    ) VALUES (?, ?, ?, ?, 'ESTORNO', ?, ?, ?)
-                    """,
-                    (
-                        open_reg["id"],
-                        sale_id,
-                        user["id"],
-                        user["full_name"],
-                        p["descricao_pag"],
-                        f"Estorno Venda #{sale['numero']:06d}",
-                        -abs(net_val),
-                    ),
-                )
+    try:
+        result = transmit_cancel_event(
+            signed_event=signed_event, pfx_path=cfg["cert_path"], cert_password_enc=password_enc,
+            uf=cfg["uf"], modelo="65", ambiente=int(sale["ambiente"]),
+            id_lote=f"{sale_id:015d}", chave=sale["chave_acesso"],
+        )
+    except Exception as err:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Não foi possível confirmar o resultado na SEFAZ. O cupom permanece autorizado no sistema e o pedido foi marcado como pendente: {err}",
+        ) from err
 
-        return _get_sale_detail_dict(conn, sale_id)
+    with db_session() as conn:
+        current = conn.execute("SELECT * FROM sales WHERE id = ?", (sale_id,)).fetchone()
+        if not current or current["status"] not in ("AUTORIZADA", "AUTORIZADA_HOMOLOG") or current["cancel_event_status"] != "PENDENTE":
+            raise HTTPException(status_code=409, detail="O estado do cupom mudou durante o cancelamento. Verifique antes de prosseguir.")
+        if result["authorized"]:
+            conn.execute(
+                """UPDATE sales SET cancel_event_status = 'CONFIRMADO', cancel_response_xml = ?, cancel_protocol = ?
+                   WHERE id = ?""", (result["raw_response"], result["nProt"], sale_id),
+            )
+            _apply_local_cancellation(conn, current, justification, user)
+            return _get_sale_detail_dict(conn, sale_id)
+        next_status = "REJEITADO" if result["matched_event"] else "PENDENTE"
+        conn.execute(
+            "UPDATE sales SET cancel_event_status = ?, cancel_response_xml = ? WHERE id = ?",
+            (next_status, result["raw_response"], sale_id),
+        )
+    raise HTTPException(
+        status_code=409 if next_status == "REJEITADO" else 502,
+        detail=f"SEFAZ não confirmou o cancelamento (cStat {result['cStat'] or '-'}: {result['xMotivo'] or 'sem motivo'}). O cupom permanece autorizado.",
+    )
+
+
+@app.post("/api/sales/{sale_id}/cancel/check")
+def check_cancel_result(sale_id: int, user: dict = Depends(require_module("sales"))):
+    with db_session() as conn:
+        sale = conn.execute("SELECT * FROM sales WHERE id = ?", (sale_id,)).fetchone()
+        if not sale:
+            raise HTTPException(status_code=404, detail="Cupom não encontrado.")
+        if str(sale["modelo"]) != "65" or sale["cancel_event_status"] != "PENDENTE":
+            raise HTTPException(status_code=409, detail="Não há pedido de cancelamento pendente para este cupom.")
+        cfg, pwd = _resolve_cert_for_sefaz(conn)
+        if int(cfg["ambiente"]) != int(sale["ambiente"]) or only_digits(cfg["cnpj"]) != sale["chave_acesso"][6:20]:
+            raise HTTPException(status_code=422, detail="Ambiente ou emitente atual difere do cupom.")
+        password_enc = protect_cert_password(pwd) or ""
+    try:
+        result = consult_nfe_status(
+            pfx_path=cfg["cert_path"], cert_password_enc=password_enc, uf=cfg["uf"],
+            modelo="65", ambiente=int(sale["ambiente"]), chave=sale["chave_acesso"],
+        )
+    except Exception as err:
+        raise HTTPException(status_code=502, detail=f"Consulta SEFAZ falhou; pedido permanece pendente: {err}") from err
+    with db_session() as conn:
+        current = conn.execute("SELECT * FROM sales WHERE id = ?", (sale_id,)).fetchone()
+        if not current or current["cancel_event_status"] != "PENDENTE":
+            raise HTTPException(status_code=409, detail="Estado do cupom alterado; atualize a lista.")
+        if result["cStat"] == "101":
+            conn.execute(
+                "UPDATE sales SET cancel_event_status = 'CONFIRMADO', cancel_response_xml = ?, cancel_protocol = ? WHERE id = ?",
+                (result["raw_response"], result["cancel_protocol"], sale_id),
+            )
+            _apply_local_cancellation(conn, current, current["justificativa_cancelamento"], user)
+            return {"confirmed": True, "cStat": result["cStat"], "sale": _get_sale_detail_dict(conn, sale_id)}
+        return {"confirmed": False, "cStat": result["cStat"], "xMotivo": result["xMotivo"], "sale": _get_sale_detail_dict(conn, sale_id)}
+
+
+def _apply_local_cancellation(conn, sale, justification: str, user: dict) -> None:
+    sale_id = sale["id"]
+    items = conn.execute("SELECT * FROM sale_items WHERE sale_id = ?", (sale_id,)).fetchall()
+    for item in items:
+        if item["variant_id"]:
+            conn.execute(
+                "UPDATE product_variants SET estoque = estoque + ? WHERE id = ?",
+                (int(item["quantidade"]), item["variant_id"]),
+            )
+        else:
+            conn.execute(
+                "UPDATE products SET estoque_unico = estoque_unico + ? WHERE id = ?",
+                (int(item["quantidade"]), item["product_id"]),
+            )
+
+    conn.execute(
+        """
+        UPDATE sales
+        SET status = 'CANCELADA',
+            justificativa_cancelamento = ?,
+            cancelado_em = datetime('now', 'localtime')
+        WHERE id = ?
+        """,
+        (justification, sale_id),
+    )
+
+    open_reg = conn.execute(
+        "SELECT id FROM cash_registers WHERE status = 'ABERTO' ORDER BY id DESC LIMIT 1"
+    ).fetchone()
+    if open_reg:
+        pays = conn.execute(
+            "SELECT t_pag, descricao_pag, valor FROM sale_payments WHERE sale_id = ?", (sale_id,)
+        ).fetchall()
+        for p in pays:
+            net_val = round(p["valor"] - float(sale["troco"] or 0), 2) if p["t_pag"] == "01" else p["valor"]
+            conn.execute(
+                """
+                INSERT INTO cash_movements (
+                    register_id, sale_id, user_id, user_name, movement_type,
+                    payment_method, description, amount
+                ) VALUES (?, ?, ?, ?, 'ESTORNO', ?, ?, ?)
+                """,
+                (
+                    open_reg["id"], sale_id, user["id"], user["full_name"],
+                    p["descricao_pag"], f"Estorno Venda #{sale['numero']:06d}", -abs(net_val),
+                ),
+            )
 
 
 # ── Caixa & Movimentações ──────────────────────────────────────────────────────
