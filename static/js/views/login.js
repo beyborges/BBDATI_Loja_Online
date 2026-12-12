@@ -1,4 +1,4 @@
-import { apiFetch, showToast, escapeHtml } from "../api.js?v=20261212cancel1";
+import { apiFetch, showToast, escapeHtml } from "../api.js?v=20261212tenant1";
 
 export function renderLogin(container, onSuccess) {
   container.innerHTML = `
@@ -26,7 +26,7 @@ export function renderLogin(container, onSuccess) {
         <div style="font-size: 12px; color: #94a3b8;">
           ${window.__MODAFISCAL_DEMO__
             ? "Ambiente de simulação fiscal e controle de loja • Sem autorização SEFAZ"
-            : "Homologação SEFAZ • Documentos de teste sem valor fiscal"}
+            : "Emissão fiscal conforme o ambiente configurado para a loja"}
         </div>
       </div>
 
@@ -54,7 +54,7 @@ export function renderLogin(container, onSuccess) {
           <div class="alert alert-info" style="margin-top: 18px; margin-bottom: 0;">
             ${window.__MODAFISCAL_DEMO__
               ? "Demonstração online: usuário master, senha Demo@2026. Os dados ficam somente neste navegador."
-              : "Acesso restrito. Entre com as credenciais do administrador deste servidor."}
+              : "Acesso restrito. Entre com as credenciais de administrador da loja."}
           </div>
         </form>
       </div>

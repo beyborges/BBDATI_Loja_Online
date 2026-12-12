@@ -1,0 +1,1729 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Painel Admin | BBDATI</title>
+  <style>
+    :root {
+      --bg:     #0f172a;
+      --darker: #020617;
+      --card:   #1e293b;
+      --accent: #38bdf8;
+      --green:  #22c55e;
+      --red:    #ef4444;
+      --border: #334155;
+      --text:   #e2e8f0;
+      --muted:  #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    /* HEADER */
+    header {
+      background: var(--darker);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .logo { font-size: 20px; font-weight: 800; color: var(--accent); }
+    .header-right { display: flex; align-items: center; gap: 14px; }
+    .header-right span { color: var(--muted); font-size: 13px; }
+    .btn-sair {
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 6px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+      transition: 0.2s;
+    }
+    .btn-sair:hover { border-color: var(--red); color: var(--red); }
+    /* LAYOUT */
+    .layout { display: flex; flex: 1; overflow: hidden; }
+    /* SIDEBAR */
+    aside {
+      width: 220px;
+      background: var(--darker);
+      border-right: 1px solid var(--border);
+      padding: 24px 0;
+      flex-shrink: 0;
+    }
+    .sidebar-title {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      color: var(--muted);
+      text-transform: uppercase;
+      padding: 0 20px 10px;
+    }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 20px;
+      cursor: pointer;
+      font-size: 14px;
+      color: var(--muted);
+      border-left: 3px solid transparent;
+      transition: 0.15s;
+      user-select: none;
+    }
+    .nav-item:hover { color: var(--text); background: rgba(255,255,255,0.04); }
+    .nav-item.active { color: var(--accent); border-left-color: var(--accent); background: rgba(56,189,248,0.07); }
+    /* MAIN */
+    main { flex: 1; overflow-y: auto; padding: 32px 28px; }
+    .section-panel { display: none; }
+    .section-panel.active { display: block; }
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 24px;
+    }
+    .panel-header h1 { font-size: 20px; }
+    .panel-header p { color: var(--muted); font-size: 13px; margin-top: 3px; }
+    /* BUTTONS */
+    .btn-add {
+      background: var(--accent);
+      color: #000;
+      border: none;
+      padding: 9px 18px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.2s;
+      white-space: nowrap;
+    }
+    .btn-add:hover { background: #0284c7; color: #fff; }
+    /* TABLE */
+    .table-wrap {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead { background: rgba(255,255,255,0.04); }
+    th {
+      text-align: left;
+      padding: 12px 16px;
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      border-bottom: 1px solid var(--border);
+    }
+    td { padding: 13px 16px; border-bottom: 1px solid rgba(51,65,85,0.5); vertical-align: middle; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(255,255,255,0.02); }
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .badge-green { background: rgba(34,197,94,0.15); color: var(--green); }
+    .badge-red   { background: rgba(239,68,68,0.15);  color: var(--red);   }
+    .badge-blue  { background: rgba(56,189,248,0.15); color: var(--accent); }
+    .badge-gray  { background: rgba(148,163,184,0.15); color: var(--muted); }
+    .btn-edit {
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 5px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 12px;
+      transition: 0.2s;
+    }
+    .btn-edit:hover { border-color: var(--accent); color: var(--accent); }
+    .empty-row td { text-align: center; color: var(--muted); padding: 32px; }
+    /* MODAL */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(2,6,23,0.8);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 32px;
+      width: 100%;
+      max-width: 520px;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 24px;
+    }
+    .modal-header h2 { font-size: 17px; }
+    .btn-close {
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 20px;
+      cursor: pointer;
+      line-height: 1;
+      padding: 2px 6px;
+      border-radius: 4px;
+      transition: 0.15s;
+    }
+    .btn-close:hover { color: var(--text); background: rgba(255,255,255,0.08); }
+    .form-group { margin-bottom: 16px; }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; font-weight: 500; }
+    input[type=text], input[type=email], input[type=password], input[type=number], input[type=date], input[type=month],
+    select, textarea {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      color: var(--text);
+      font-size: 13px;
+      outline: none;
+      transition: border-color 0.2s;
+      font-family: inherit;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+    select option { background: var(--card); }
+    textarea { resize: vertical; min-height: 80px; }
+    .checkbox-group { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+    .checkbox-group input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; }
+    .checkbox-group label { margin: 0; font-size: 13px; color: var(--text); cursor: pointer; }
+    .modal-footer { display: flex; gap: 10px; justify-content: flex-end; margin-top: 24px; }
+    .btn-cancel {
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 9px 18px;
+      border-radius: 8px;
+      font-size: 13px;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .btn-cancel:hover { border-color: var(--text); color: var(--text); }
+    .btn-save {
+      background: var(--accent);
+      color: #000;
+      border: none;
+      padding: 9px 22px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .btn-save:hover { background: #0284c7; color: #fff; }
+    .btn-save:disabled { opacity: 0.6; cursor: not-allowed; }
+    /* TOAST */
+    #toast {
+      position: fixed;
+      bottom: 28px;
+      right: 28px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 20px;
+      font-size: 13px;
+      z-index: 2000;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: 0.3s;
+      pointer-events: none;
+      max-width: 320px;
+    }
+    #toast.show { opacity: 1; transform: translateY(0); }
+    #toast.success { border-left: 3px solid var(--green); }
+    #toast.error   { border-left: 3px solid var(--red);   }
+    /* LOADING */
+    .loading-row td { text-align: center; color: var(--muted); padding: 28px; font-size: 13px; }
+    /* ACESSO REMOTO */
+    .remote-admin-grid {
+      display: grid;
+      grid-template-columns: minmax(360px, 0.8fr) minmax(610px, 1.2fr);
+      gap: 20px;
+      align-items: start;
+    }
+    .remote-admin-card {
+      min-width: 0;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px;
+    }
+    .remote-admin-card .table-wrap { overflow-x: auto; }
+    .support-table { min-width: 570px; table-layout: fixed; }
+    .support-table th, .support-table td { padding: 12px 10px; }
+    .support-table th:nth-child(1) { width: 22%; }
+    .support-table th:nth-child(2) { width: 18%; }
+    .support-table th:nth-child(3) { width: 20%; }
+    .support-table th:nth-child(4) { width: 16%; }
+    .support-table th:nth-child(5) { width: 24%; }
+    .support-table td { overflow-wrap: anywhere; }
+    .support-table td:last-child { white-space: nowrap; }
+    .controle-tabs { display:flex; gap:8px; margin-bottom:20px; flex-wrap:wrap; }
+    .controle-tab { background:var(--card); color:var(--muted); border:1px solid var(--border); border-radius:8px; padding:9px 16px; cursor:pointer; font-size:13px; }
+    .controle-tab.active { color:var(--accent); border-color:var(--accent); }
+    .controle-view { display:none; }
+    .controle-view.active { display:block; }
+    .controle-table { overflow-x:auto; }
+    .controle-table table { min-width:850px; }
+    @media (max-width: 1240px) {
+      .remote-admin-grid { grid-template-columns: 1fr; }
+      .remote-admin-card { width: 100%; }
+    }
+    @media (max-width: 720px) {
+      main { padding: 22px 16px; }
+      .panel-header { align-items: flex-start; gap: 14px; flex-direction: column; }
+      .remote-admin-card { padding: 18px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">⚡ BB<strong>DATI</strong></div>
+  <nav style="display:flex;align-items:center;gap:20px">
+    <a href="dashboard.html" style="color:var(--muted);font-size:14px;text-decoration:none" onmouseover="this.style.color='var(--accent)'" onmouseout="this.style.color='var(--muted)'">📊 Dashboard</a>
+    <a href="../index.html" style="color:var(--muted);font-size:14px;text-decoration:none" onmouseover="this.style.color='var(--accent)'" onmouseout="this.style.color='var(--muted)'">🌐 Site</a>
+  </nav>
+  <div class="header-right">
+    <span id="nomeAdmin">Admin</span>
+    <button class="btn-sair" onclick="sair()">Sair</button>
+  </div>
+</header>
+
+<div class="layout">
+
+  <!-- SIDEBAR -->
+  <aside>
+    <div class="sidebar-title">Administração</div>
+    <div class="nav-item active" data-section="clientes" onclick="showSection('clientes', this)">
+      👥 Clientes
+    </div>
+    <div class="nav-item" data-section="usuarios" onclick="showSection('usuarios', this)">
+      👤 Usuários
+    </div>
+    <div class="nav-item" data-section="controle" onclick="showSection('controle', this); carregarControle()">
+      🗂️ Controle
+    </div>
+    <div class="nav-item" data-section="controle-loja" onclick="showSection('controle-loja', this); carregarControleLoja()">
+      🛍️ Controle Loja
+    </div>
+    <div class="nav-item" data-section="perfis" onclick="showSection('perfis', this)">
+      ⚙️ Perfis de Monitoramento
+    </div>
+    <div class="nav-item" data-section="downloads" onclick="showSection('downloads', this)">
+      📦 Downloads
+    </div>
+    <div class="nav-item" data-section="suporte-remoto" onclick="showSection('suporte-remoto', this); carregarCodigosSuporte()">
+      🖥️ Acesso Remoto
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main>
+
+    <!-- ===== CLIENTES ===== -->
+    <div class="section-panel active" id="sec-clientes">
+      <div class="panel-header">
+        <div>
+          <h1>👥 Clientes</h1>
+          <p>Gerencie os clientes cadastrados no sistema</p>
+        </div>
+        <button class="btn-add" onclick="abrirModalCliente()">+ Novo Cliente</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Nome</th>
+              <th>Empresa</th>
+              <th>Email</th>
+              <th>Plano</th>
+              <th>Max Máquinas</th>
+              <th>Status</th>
+              <th>Ações</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-clientes">
+            <tr class="loading-row"><td colspan="7">Carregando...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ===== USUÁRIOS ===== -->
+    <div class="section-panel" id="sec-usuarios">
+      <div class="panel-header">
+        <div>
+          <h1>👤 Usuários</h1>
+          <p>Gerencie os usuários do sistema</p>
+        </div>
+        <button class="btn-add" onclick="abrirModalUsuario()">+ Novo Usuário</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Nome</th>
+              <th>Email</th>
+              <th>Perfil</th>
+              <th>Status</th>
+              <th>Ações</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-usuarios">
+            <tr class="loading-row"><td colspan="5">Carregando...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ===== CONTROLE ===== -->
+    <div class="section-panel" id="sec-controle">
+      <div class="panel-header">
+        <div><h1>🗂️ Controle</h1><p>Cadastre sistemas e acompanhe licenças e pagamentos</p></div>
+      </div>
+      <div class="controle-tabs">
+        <button class="controle-tab active" data-controle="instalacoes" onclick="mostrarControle('instalacoes')">Instalações</button>
+        <button class="controle-tab" data-controle="sistemas" onclick="mostrarControle('sistemas')">Sistemas</button>
+        <button class="controle-tab" data-controle="licencas" onclick="mostrarControle('licencas')">Licenças</button>
+        <button class="controle-tab" data-controle="pagamentos" onclick="mostrarControle('pagamentos')">Pagamentos</button>
+      </div>
+      <div class="controle-view" id="controle-sistemas">
+        <div class="panel-header"><div><h2>Sistemas</h2><p>Perfis de utilização e gerenciamento</p></div><button class="btn-add" onclick="abrirControle('sistemas')">+ Novo Sistema</button></div>
+        <div class="table-wrap controle-table"><table><thead><tr><th>Sistema</th><th>Descrição</th><th>Perfil de utilização</th><th>Perfil de gerenciamento</th><th>Status</th><th>Ações</th></tr></thead><tbody id="tbody-sistemas"><tr class="loading-row"><td colspan="6">Abra Controle para carregar.</td></tr></tbody></table></div>
+      </div>
+      <div class="controle-view active" id="controle-instalacoes">
+        <div class="panel-header"><div><h2>Instalações</h2><p>ID e IP de origem registrados automaticamente pelo aplicativo</p></div><button class="btn-add" onclick="carregarControle(true)">↻ Atualizar</button></div>
+        <div class="table-wrap controle-table"><table><thead><tr><th>ID do produto</th><th>Sistema</th><th>Computador</th><th>IP de origem</th><th>Versão</th><th>Último contato</th><th>Licença</th><th>Ações</th></tr></thead><tbody id="tbody-instalacoes"><tr class="loading-row"><td colspan="8">Abra Controle para carregar.</td></tr></tbody></table></div>
+      </div>
+      <div class="controle-view" id="controle-licencas">
+        <div class="panel-header"><div><h2>Licenças</h2><p>Vínculos entre sistemas e clientes</p></div><button class="btn-add" onclick="abrirControle('licencas')">+ Nova Licença</button></div>
+        <div class="table-wrap controle-table"><table><thead><tr><th>Sistema</th><th>Cliente</th><th>ID instalação</th><th>Identificador</th><th>Tipo</th><th>Quantidade</th><th>Início</th><th>Vencimento</th><th>Valor do período</th><th>Status</th><th>Ações</th></tr></thead><tbody id="tbody-licencas"><tr class="loading-row"><td colspan="11">Abra Controle para carregar.</td></tr></tbody></table></div>
+      </div>
+      <div class="controle-view" id="controle-pagamentos">
+        <div class="panel-header"><div><h2>Pagamentos</h2><p>Lançamentos e baixas manuais</p></div><button class="btn-add" onclick="abrirControle('pagamentos')">+ Novo Pagamento</button></div>
+        <div class="table-wrap controle-table"><table><thead><tr><th>Sistema</th><th>Cliente</th><th>Competência</th><th>Vencimento</th><th>Valor</th><th>Pago em</th><th>Status</th><th>Ações</th></tr></thead><tbody id="tbody-pagamentos"><tr class="loading-row"><td colspan="8">Abra Controle para carregar.</td></tr></tbody></table></div>
+      </div>
+    </div>
+
+    <!-- ===== CONTROLE LOJA ===== -->
+    <div class="section-panel" id="sec-controle-loja">
+      <div class="panel-header">
+        <div><h1>🛍️ Controle Loja</h1><p>Licenças da Loja Online, ativação e endereços individuais dos clientes</p></div>
+        <button class="btn-add" type="button" onclick="abrirFormularioLoja()">+ Venda / Licença</button>
+      </div>
+      <div id="loja-ativacao" class="remote-admin-card" hidden style="margin-bottom:18px">
+        <strong>Código de ativação — exibido uma única vez</strong>
+        <p>Envie este código ao cliente por um canal seguro. No primeiro acesso ele criará a senha da loja.</p>
+        <code id="loja-codigo"></code>
+        <button class="btn-add" type="button" onclick="copiarCodigoLoja()">Copiar código</button>
+      </div>
+      <div id="loja-form-card" class="remote-admin-card" hidden style="margin-bottom:18px">
+        <h2 id="loja-form-title">Nova venda / licença</h2>
+        <form id="loja-form" onsubmit="salvarControleLoja(event)">
+          <input type="hidden" id="loja-id">
+          <div class="form-row"><div class="form-group"><label for="loja-cliente">Cliente cadastrado *</label><select id="loja-cliente" required></select></div><div class="form-group"><label for="loja-slug">Endereço da empresa *</label><input id="loja-slug" required minlength="3" maxlength="40" pattern="[a-z][a-z0-9-]{2,39}" placeholder="nome-da-empresa"></div></div>
+          <p id="loja-url-previa" style="color:var(--muted)">https://www.bbdati.com.br/nome-da-empresa/</p>
+          <div class="form-row"><div class="form-group"><label for="loja-inicio">Início *</label><input id="loja-inicio" type="date" required></div><div class="form-group"><label for="loja-vencimento">Vencimento *</label><input id="loja-vencimento" type="date" required></div></div>
+          <div class="form-row"><div class="form-group"><label for="loja-periodicidade">Licença *</label><select id="loja-periodicidade"><option value="mensal">Mensal</option><option value="anual">Anual</option></select></div><div class="form-group"><label for="loja-valor">Valor do período (R$) *</label><input id="loja-valor" type="number" min="0" step="0.01" value="0" required></div></div>
+          <div class="form-group"><label for="loja-status">Status</label><select id="loja-status"><option value="ativa">Ativa</option><option value="suspensa">Suspensa</option><option value="cancelada">Cancelada</option></select></div>
+          <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:20px"><button type="button" class="btn-edit" onclick="document.getElementById('loja-form-card').hidden=true">Cancelar</button><button type="submit" class="btn-add" id="loja-save">Salvar licença</button></div>
+        </form>
+      </div>
+      <div class="table-wrap"><table><thead><tr><th>Cliente / empresa</th><th>Loja</th><th>Período</th><th>Valor</th><th>Situação</th><th>Ativação</th><th>Ações</th></tr></thead><tbody id="tbody-controle-loja"><tr class="loading-row"><td colspan="7">Abra Controle Loja para carregar.</td></tr></tbody></table></div>
+    </div>
+
+    <!-- ===== PERFIS ===== -->
+    <div class="section-panel" id="sec-perfis">
+      <div class="panel-header">
+        <div>
+          <h1>⚙️ Perfis de Monitoramento</h1>
+          <p>Configure os perfis de alertas e limites</p>
+        </div>
+        <button class="btn-add" onclick="abrirModalPerfil()">+ Novo Perfil</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Nome</th>
+              <th>Limite Máquinas</th>
+              <th>Intervalo (seg)</th>
+              <th>CPU%</th>
+              <th>RAM%</th>
+              <th>Disco%</th>
+              <th>Status</th>
+              <th>Ações</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-perfis">
+            <tr class="loading-row"><td colspan="8">Carregando...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ===== SUPORTE REMOTO ===== -->
+    <div class="section-panel" id="sec-suporte-remoto">
+      <div class="panel-header">
+        <div>
+          <h1>🖥️ Acesso Remoto</h1>
+          <p>Gere um código temporário e envie ao cliente para iniciar o atendimento</p>
+        </div>
+        <a href="../api_remote/support_codes.php?action=technician_download" download class="btn-add" style="text-decoration:none">⬇ Baixar módulo do técnico</a>
+      </div>
+      <div class="remote-admin-grid">
+        <div class="remote-admin-card">
+          <div style="font-size:16px;font-weight:700;margin-bottom:6px">Novo atendimento</div>
+          <p style="color:var(--muted);font-size:13px;margin-bottom:18px">O código expira em 30 minutos e só pode ser usado uma vez.</p>
+          <form onsubmit="gerarCodigoSuporte(event)">
+            <div class="form-group">
+              <label for="support-customer">Cliente ou empresa (opcional)</label>
+              <input id="support-customer" type="text" maxlength="100" placeholder="Ex.: João — Empresa ABC" />
+            </div>
+            <button class="btn-save" id="btn-generate-support" type="submit" style="width:100%;padding:11px">Gerar código de acesso</button>
+          </form>
+          <div id="support-code-result" style="display:none;margin-top:18px;background:var(--bg);border:1px solid var(--accent);border-radius:12px;padding:18px;text-align:center">
+            <div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Código para enviar ao cliente</div>
+            <div id="support-code-value" style="font:800 28px/1.4 Consolas,monospace;letter-spacing:3px;color:var(--accent);margin:7px 0"></div>
+            <div id="support-code-expiry" style="font-size:12px;color:var(--muted);margin-bottom:12px"></div>
+            <div style="font-size:12px;color:var(--yellow);margin:-2px 0 12px">⚠ Este código é usado somente no site do cliente. Não digite no RustDesk.</div>
+            <button type="button" class="btn-edit" onclick="copiarCodigoSuporte()" id="btn-copy-support">📋 Copiar código</button>
+          </div>
+          <div style="margin-top:18px;border-top:1px solid var(--border);padding-top:16px;color:var(--muted);font-size:12px;line-height:1.7">
+            <strong style="color:var(--text)">Como funciona</strong><br>
+            1. Gere e envie o código ao cliente.<br>
+            2. O cliente acessa o menu “Acesso Remoto”.<br>
+            3. No outro computador, ele clica em “Instalar”, aceita o UAC e mantém o RustDesk aberto.<br>
+            4. Ele informa ao técnico o ID exibido no RustDesk.<br>
+            5. Clique em “Informar ID” e cadastre o número.<br>
+            6. Clique em “Acessar”; o cliente autoriza a conexão.
+          </div>
+        </div>
+        <div class="remote-admin-card">
+          <div style="display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:14px">
+            <div><div style="font-size:16px;font-weight:700">Atendimentos recentes</div><div style="font-size:12px;color:var(--muted);margin-top:3px">Situação dos códigos gerados</div></div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
+              <button class="btn-edit" style="border-color:var(--red);color:#fca5a5;white-space:nowrap" onclick="limparAcessosAntigos()">🗑 Limpar antigos</button>
+              <button class="btn-edit" onclick="carregarCodigosSuporte()">↻ Atualizar</button>
+            </div>
+          </div>
+          <div class="table-wrap" style="border:0">
+            <table class="support-table"><thead><tr><th>Cliente</th><th>ID remoto</th><th>Criado</th><th>Status</th><th>Ação</th></tr></thead>
+              <tbody id="support-codes-body"><tr class="loading-row"><td colspan="5">Abra esta área para carregar.</td></tr></tbody></table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== DOWNLOADS ===== -->
+    <div class="section-panel" id="sec-downloads">
+      <div class="panel-header">
+        <div>
+          <h1>📦 Downloads</h1>
+          <p>Instalador e atualizador do Agente BBDATI para Windows</p>
+        </div>
+      </div>
+
+      <!-- Tabela de Tokens por Maquina -->
+      <div style="background:var(--card);border:1px solid var(--border);border-radius:16px;padding:24px;margin-bottom:24px">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:10px">
+          <div>
+            <div style="font-size:16px;font-weight:700">🔑 Tokens de Instalação por Máquina</div>
+            <div style="font-size:12px;color:var(--muted);margin-top:3px">Copie o comando pronto para instalar o agente em cada terminal</div>
+          </div>
+          <button onclick="carregarTokens()" style="background:var(--accent);color:#000;border:none;padding:8px 16px;border-radius:8px;cursor:pointer;font-weight:600;font-size:13px">
+            🔄 Atualizar
+          </button>
+        </div>
+        <div style="overflow-x:auto">
+          <table style="width:100%;border-collapse:collapse;font-size:13px" id="tabelaTokens">
+            <thead>
+              <tr style="border-bottom:1px solid var(--border)">
+                <th style="text-align:left;padding:10px 12px;color:var(--muted);font-weight:600">ID</th>
+                <th style="text-align:left;padding:10px 12px;color:var(--muted);font-weight:600">Máquina</th>
+                <th style="text-align:left;padding:10px 12px;color:var(--muted);font-weight:600">Cliente</th>
+                <th style="text-align:left;padding:10px 12px;color:var(--muted);font-weight:600">Token</th>
+                <th style="text-align:left;padding:10px 12px;color:var(--muted);font-weight:600">Status</th>
+                <th style="text-align:center;padding:10px 12px;color:var(--muted);font-weight:600">Ação</th>
+              </tr>
+            </thead>
+            <tbody id="tokensBody">
+              <tr><td colspan="6" style="text-align:center;padding:20px;color:var(--muted)">Carregando...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Modal Comando de Instalacao -->
+      <div id="modalCmdInstall" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:9999;align-items:center;justify-content:center" onclick="if(event.target===this)this.style.display='none'">
+        <div style="background:var(--card);border:1px solid var(--border);border-radius:16px;padding:28px;max-width:680px;width:90%">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+            <div style="font-size:16px;font-weight:700">🚀 Instalar Agente — <span id="cmdMaquinaNome"></span></div>
+            <button onclick="document.getElementById('modalCmdInstall').style.display='none'" style="background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer">✕</button>
+          </div>
+          <p style="font-size:13px;color:var(--muted);margin:0 0 12px">Execute como <strong style="color:var(--accent)">Administrador</strong> no PowerShell do terminal:</p>
+          <pre id="cmdInstallText" style="background:#0f172a;border-radius:8px;padding:14px;font-size:12px;color:#7dd3fc;overflow-x:auto;white-space:pre-wrap;word-break:break-all;margin:0 0 16px"></pre>
+          <div style="display:flex;gap:10px">
+            <button onclick="copiarCmdInstall2()" style="flex:1;background:var(--accent);color:#000;border:none;padding:10px;border-radius:8px;cursor:pointer;font-weight:700;font-size:13px" id="btnCopiarCmd2">
+              📋 Copiar Comando
+            </button>
+            <button onclick="document.getElementById('modalCmdInstall').style.display='none'" style="flex:1;background:var(--border);color:var(--text);border:none;padding:10px;border-radius:8px;cursor:pointer;font-size:13px">
+              Fechar
+            </button>
+          </div>
+          <p style="font-size:11px;color:var(--muted);margin:12px 0 0">
+            ℹ️ Instala automaticamente: Agente v3.0, RustDesk, RDP Wrapper e NSSM (serviço Windows)
+          </p>
+        </div>
+      </div>
+
+      <script>
+      async function carregarTokens() {
+        const tbody = document.getElementById("tokensBody");
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:20px;color:var(--muted)">Carregando...</td></tr>';
+        try {
+          // Buscar tokens
+          const rTokens = await fetch("/api_remote/get_tokens.php");
+          const tokens = await rTokens.json();
+
+          // Buscar maquinas via API
+          const jwtToken = localStorage.getItem("bbdati_token");
+          const rMaq = await fetch("/api/dashboard", { headers: { Authorization: "Bearer " + jwtToken } });
+          const data = await rMaq.json();
+          const maquinas = data.maquinas || [];
+
+          if (maquinas.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:20px;color:var(--muted)">Nenhuma máquina cadastrada</td></tr>';
+            return;
+          }
+
+          tbody.innerHTML = maquinas.map(m => {
+            const token = tokens[m.id] || m.token || "—";
+            const tokenCurto = token !== "—" ? token.substring(0,8) + "..." : "—";
+            const online = m.online
+              ? '<span style="color:var(--green);font-weight:600">● Online</span>'
+              : '<span style="color:var(--muted)">○ Offline</span>';
+            const btnInstalar = token !== "—"
+              ? `<button onclick="abrirCmdInstall('${m.id}', '${token}', '${(m.nome||"").replace(/'/g,"")}', '${(m.cliente||"").replace(/'/g,"")}' )"
+                   style="background:var(--accent);color:#000;border:none;padding:6px 14px;border-radius:6px;cursor:pointer;font-weight:600;font-size:12px;white-space:nowrap">
+                   🚀 Instalar
+                 </button>`
+              : '<span style="color:var(--muted);font-size:12px">Sem token</span>';
+            return `<tr style="border-bottom:1px solid var(--border)">
+              <td style="padding:10px 12px;color:var(--muted)">${m.id}</td>
+              <td style="padding:10px 12px;font-weight:600">${m.nome || "—"}</td>
+              <td style="padding:10px 12px;color:var(--muted)">${m.cliente || "—"}</td>
+              <td style="padding:10px 12px;font-family:monospace;font-size:11px;color:var(--accent)"
+                  title="${token}" style="cursor:pointer" onclick="navigator.clipboard.writeText('${token}').then(()=>alert('Token copiado!'))">
+                ${tokenCurto}
+              </td>
+              <td style="padding:10px 12px">${online}</td>
+              <td style="padding:10px 12px;text-align:center">${btnInstalar}</td>
+            </tr>`;
+          }).join("");
+        } catch(e) {
+          tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:20px;color:var(--red)">Erro ao carregar: ${e.message}</td></tr>`;
+        }
+      }
+
+      function abrirCmdInstall(id, token, nome, cliente) {
+        document.getElementById("cmdMaquinaNome").textContent = nome + (cliente ? " (" + cliente + ")" : "");
+        const cmd =
+          "# Execute como Administrador no PowerShell\n" +
+          "$token = \"" + token + "\"\n" +
+          "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12\n" +
+          "(New-Object System.Net.WebClient).DownloadFile(\n" +
+          "  \"https://bbdati.com.br/downloads/instalar_agente_v32.ps1\",\n" +
+          "  \"C:\BBDATI\instalar_agente_v32.ps1\"\n" +
+          ")\n" +
+          "powershell -ExecutionPolicy Bypass -File \"C:\BBDATI\instalar_agente_v32.ps1\" -Token $token";
+        document.getElementById("cmdInstallText").textContent = cmd;
+        document.getElementById("modalCmdInstall").style.display = "flex";
+      }
+
+      function copiarCmdInstall2() {
+        const cmd = document.getElementById("cmdInstallText").textContent;
+        navigator.clipboard.writeText(cmd).then(() => {
+          const btn = document.getElementById("btnCopiarCmd2");
+          btn.textContent = "✅ Copiado!";
+          setTimeout(() => btn.textContent = "📋 Copiar Comando", 2000);
+        });
+      }
+
+      // Carregar automaticamente ao abrir a secao Downloads
+      document.addEventListener("DOMContentLoaded", () => {
+        const navDownloads = document.querySelector("[data-section='downloads']");
+        if (navDownloads) {
+          navDownloads.addEventListener("click", () => setTimeout(carregarTokens, 100));
+        }
+      });
+      </script>
+
+      <!-- Card do Instalador -->
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:20px">
+
+        <div style="background:var(--card);border:1px solid var(--border);border-radius:16px;padding:28px;display:flex;flex-direction:column;gap:16px">
+          <div style="display:flex;align-items:center;gap:14px">
+            <div style="font-size:36px;line-height:1">🖥️</div>
+            <div>
+              <div style="font-size:16px;font-weight:700">Instalador do Agente</div>
+              <div style="font-size:12px;color:var(--muted);margin-top:3px">BbdatiInstalador.exe — Windows x64</div>
+            </div>
+          </div>
+          <div style="font-size:13px;color:var(--muted);line-height:1.6">
+            Instala e configura automaticamente o Agente de Monitoramento na máquina do cliente.
+            Registra a máquina no servidor, cria a tarefa agendada e inicia o monitoramento em segundo plano.
+          </div>
+          <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px 14px;font-size:12px;color:var(--muted)">
+            <div style="color:var(--text);font-weight:600;margin-bottom:6px">📋 Instruções rápidas:</div>
+            <div>1. Execute como <strong style="color:var(--accent)">Administrador</strong></div>
+            <div>2. Informe o servidor: <code style="color:var(--accent)">http://177.153.33.164</code></div>
+            <div>3. Selecione o cliente e clique em Instalar</div>
+            <div>4. O agente inicia automaticamente em segundo plano</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;margin-top:4px">
+            <a href="https://www.bbdati.com.br/downloads/BbdatiInstalador.exe"
+               download
+               target="_blank"
+               style="display:inline-flex;align-items:center;gap:8px;background:var(--accent);color:#000;font-weight:700;font-size:13px;padding:10px 20px;border-radius:8px;text-decoration:none;transition:0.2s"
+               onmouseover="this.style.background='#0284c7';this.style.color='#fff'"
+               onmouseout="this.style.background='var(--accent)';this.style.color='#000'">
+              ⬇ Baixar Instalador
+            </a>
+            <span style="font-size:12px;color:var(--muted)" id="download-versao">Verificando...</span>
+          </div>
+        </div>
+
+        <div style="background:var(--card);border:1px solid var(--border);border-radius:16px;padding:28px;display:flex;flex-direction:column;gap:16px">
+          <div style="display:flex;align-items:center;gap:14px">
+            <div style="font-size:36px;line-height:1">🔄</div>
+            <div>
+              <div style="font-size:16px;font-weight:700">Como Atualizar</div>
+              <div style="font-size:12px;color:var(--muted);margin-top:3px">Sem desinstalar o agente</div>
+            </div>
+          </div>
+          <div style="font-size:13px;color:var(--muted);line-height:1.7">
+            Baixe o instalador mais recente e execute novamente na máquina onde o agente já está instalado.
+            Ele detecta a instalação existente e entra automaticamente em <strong style="color:var(--accent)">Modo Reparo</strong>,
+            preservando o token e as configurações originais.
+          </div>
+          <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px 14px;font-size:12px;color:var(--muted)">
+            <div style="color:var(--green);font-weight:600;margin-bottom:6px">✅ O que o Modo Reparo faz:</div>
+            <div>• Mantém o token de identificação da máquina</div>
+            <div>• Atualiza o executável do agente</div>
+            <div>• Recria a tarefa agendada do Windows</div>
+            <div>• Reinicia o monitoramento automaticamente</div>
+          </div>
+        </div>
+
+
+        <!-- Card Novo Instalador PowerShell -->
+        <div style="background:var(--card);border:2px solid var(--accent);border-radius:16px;padding:28px;display:flex;flex-direction:column;gap:16px;position:relative">
+          <div style="position:absolute;top:12px;right:12px;background:var(--accent);color:#000;font-size:10px;font-weight:700;padding:3px 8px;border-radius:20px">NOVO v3.2</div>
+          <div style="display:flex;align-items:center;gap:14px">
+            <div style="font-size:36px;line-height:1">🚀</div>
+            <div>
+              <div style="font-size:16px;font-weight:700">Instalador PowerShell v3.2</div>
+              <div style="font-size:12px;color:var(--muted);margin-top:3px">instalar_agente_v32.ps1 · Windows x64</div>
+            </div>
+          </div>
+          <div style="font-size:13px;color:var(--muted);line-height:1.6">
+            Instala automaticamente: <strong style="color:var(--text)">Agente v3.2</strong>,
+            <strong style="color:var(--text)">RustDesk</strong> (acesso remoto sem senha),
+            <strong style="color:var(--text)">RDP Wrapper</strong> e
+            <strong style="color:var(--text)">NSSM</strong> (serviço Windows persistente).
+          </div>
+          <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px 14px;font-size:12px">
+            <div style="color:var(--text);font-weight:600;margin-bottom:8px">📋 Como instalar:</div>
+            <div style="color:var(--muted);margin-bottom:4px">1. Abra o PowerShell como <strong style="color:var(--accent)">Administrador</strong></div>
+            <div style="color:var(--muted);margin-bottom:4px">2. Cole o comando abaixo (substitua o TOKEN):</div>
+            <div style="background:#0f172a;border-radius:6px;padding:10px;margin-top:8px;font-family:monospace;font-size:11px;color:#7dd3fc;word-break:break-all">
+              $token = "TOKEN_DA_MAQUINA"<br>
+              [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12<br>
+              (New-Object System.Net.WebClient).DownloadFile("https://bbdati.com.br/downloads/instalar_agente_v32.ps1","C:\BBDATI\instalar_agente_v32.ps1")<br>
+              powershell -ExecutionPolicy Bypass -File "C:\BBDATI\instalar_agente_v32.ps1" -Token $token
+            </div>
+          </div>
+          <div style="display:flex;gap:10px;margin-top:4px;flex-wrap:wrap">
+            <a href="https://bbdati.com.br/downloads/instalar_agente_v32.ps1" download target="_blank"
+               style="display:inline-flex;align-items:center;gap:8px;background:var(--accent);color:#000;font-weight:700;font-size:13px;padding:10px 20px;border-radius:8px;text-decoration:none"
+               onmouseover="this.style.background='#0284c7';this.style.color='#fff'"
+               onmouseout="this.style.background='var(--accent)';this.style.color='#000'">
+              ⬇ Baixar instalar_agente_v32.ps1
+            </a>
+            <a href="https://bbdati.com.br/downloads/agent.ps1" download target="_blank"
+               style="display:inline-flex;align-items:center;gap:8px;background:transparent;border:1px solid var(--accent);color:var(--accent);font-size:13px;padding:10px 20px;border-radius:8px;text-decoration:none">
+              ⬇ Baixar agent.ps1
+            </a>
+          </div>
+          <div style="font-size:11px;color:var(--muted)">
+            ✅ Serviço persistente (NSSM) &nbsp;·&nbsp; ✅ RustDesk self-hosted &nbsp;·&nbsp; ✅ RDP automático &nbsp;·&nbsp; ✅ Popup de autorização
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- ===== MODAIS CONTROLE ===== -->
+<div class="modal-overlay" id="modal-sistemas"><div class="modal">
+  <div class="modal-header"><h2 id="titulo-sistemas">Novo Sistema</h2><button class="btn-close" onclick="fecharModal('modal-sistemas')">✕</button></div>
+  <form id="form-sistemas" onsubmit="salvarControle(event,'sistemas')"><input type="hidden" id="sistema-id">
+    <div class="form-group"><label for="sistema-nome">Nome do sistema *</label><input id="sistema-nome" type="text" maxlength="150" required></div>
+    <div class="form-group"><label for="sistema-descricao">Descrição</label><textarea id="sistema-descricao" maxlength="3000"></textarea></div>
+    <div class="form-group"><label for="sistema-utilizacao">Perfil de utilização</label><textarea id="sistema-utilizacao" maxlength="3000" placeholder="Quem utiliza e quais funções estão disponíveis"></textarea></div>
+    <div class="form-group"><label for="sistema-gerenciamento">Perfil de gerenciamento</label><textarea id="sistema-gerenciamento" maxlength="3000" placeholder="Quem administra e quais funções pode gerenciar"></textarea></div>
+    <div class="checkbox-group"><input id="sistema-ativo" type="checkbox" checked><label for="sistema-ativo">Sistema ativo</label></div>
+    <div class="modal-footer"><button type="button" class="btn-cancel" onclick="fecharModal('modal-sistemas')">Cancelar</button><button class="btn-save" type="submit">Salvar</button></div>
+  </form>
+</div></div>
+<div class="modal-overlay" id="modal-licencas"><div class="modal">
+  <div class="modal-header"><h2 id="titulo-licencas">Nova Licença</h2><button class="btn-close" onclick="fecharModal('modal-licencas')">✕</button></div>
+  <form id="form-licencas" onsubmit="salvarControle(event,'licencas')"><input type="hidden" id="licenca-id">
+    <div class="form-row"><div class="form-group"><label for="licenca-sistema">Sistema *</label><select id="licenca-sistema" required onchange="preencherInstalacoesLicenca()"></select></div><div class="form-group"><label for="licenca-cliente">Cliente *</label><select id="licenca-cliente" required></select></div></div>
+    <div class="form-row"><div class="form-group"><label for="licenca-instalacao">Instalação</label><select id="licenca-instalacao"></select></div><div class="form-group"><label for="licenca-periodicidade">Tipo de licença *</label><select id="licenca-periodicidade" onchange="sugerirVencimentoLicenca()"><option value="mensal">Mensal</option><option value="anual">Anual</option></select></div></div>
+    <div class="form-row"><div class="form-group"><label for="licenca-identificador">Identificador da licença</label><input id="licenca-identificador" type="text" maxlength="120"></div><div class="form-group"><label for="licenca-quantidade">Quantidade *</label><input id="licenca-quantidade" type="number" min="1" required value="1"></div></div>
+    <div class="form-row"><div class="form-group"><label for="licenca-inicio">Início *</label><input id="licenca-inicio" type="date" required onchange="sugerirVencimentoLicenca()"></div><div class="form-group"><label for="licenca-vencimento">Vencimento *</label><input id="licenca-vencimento" type="date" required></div></div>
+    <div class="form-row"><div class="form-group"><label for="licenca-valor">Valor do período (R$) *</label><input id="licenca-valor" type="number" min="0" step="0.01" required value="0"></div><div class="form-group"><label for="licenca-status">Status</label><select id="licenca-status"><option value="ativa">Ativa</option><option value="suspensa">Suspensa</option><option value="cancelada">Cancelada</option></select></div></div>
+    <div class="form-group"><label for="licenca-observacoes">Observações</label><textarea id="licenca-observacoes" maxlength="3000"></textarea></div>
+    <div class="modal-footer"><button type="button" class="btn-cancel" onclick="fecharModal('modal-licencas')">Cancelar</button><button class="btn-save" type="submit">Salvar</button></div>
+  </form>
+</div></div>
+<div class="modal-overlay" id="modal-pagamentos"><div class="modal">
+  <div class="modal-header"><h2 id="titulo-pagamentos">Novo Pagamento</h2><button class="btn-close" onclick="fecharModal('modal-pagamentos')">✕</button></div>
+  <form id="form-pagamentos" onsubmit="salvarControle(event,'pagamentos')"><input type="hidden" id="pagamento-id">
+    <div class="form-group"><label for="pagamento-licenca">Licença *</label><select id="pagamento-licenca" required></select></div>
+    <div class="form-row"><div class="form-group"><label for="pagamento-competencia">Competência *</label><input id="pagamento-competencia" type="month" required></div><div class="form-group"><label for="pagamento-vencimento">Vencimento *</label><input id="pagamento-vencimento" type="date" required></div></div>
+    <div class="form-row"><div class="form-group"><label for="pagamento-valor">Valor (R$) *</label><input id="pagamento-valor" type="number" min="0" step="0.01" required></div><div class="form-group"><label for="pagamento-status">Status</label><select id="pagamento-status" onchange="atualizarPagoEm()"><option value="pendente">Pendente</option><option value="pago">Pago</option><option value="cancelado">Cancelado</option></select></div></div>
+    <div class="form-group" id="grupo-pago-em" style="display:none"><label for="pagamento-pago-em">Pago em *</label><input id="pagamento-pago-em" type="date"></div>
+    <div class="form-group"><label for="pagamento-observacoes">Observações</label><textarea id="pagamento-observacoes" maxlength="3000"></textarea></div>
+    <div class="modal-footer"><button type="button" class="btn-cancel" onclick="fecharModal('modal-pagamentos')">Cancelar</button><button class="btn-save" type="submit">Salvar</button></div>
+  </form>
+</div></div>
+
+<!-- ===== MODAL CLIENTE ===== -->
+<div class="modal-overlay" id="modal-cliente">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="modal-cliente-title">Novo Cliente</h2>
+      <button class="btn-close" onclick="fecharModal('modal-cliente')">✕</button>
+    </div>
+    <form id="form-cliente" onsubmit="salvarCliente(event)">
+      <input type="hidden" id="cliente-id" />
+      <div class="form-row">
+        <div class="form-group">
+          <label for="cliente-nome">Nome *</label>
+          <input type="text" id="cliente-nome" required placeholder="Nome completo" />
+        </div>
+        <div class="form-group">
+          <label for="cliente-email">Email *</label>
+          <input type="email" id="cliente-email" required placeholder="email@exemplo.com" />
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="cliente-senha">Senha <span id="senha-hint" style="color:var(--muted);font-weight:400">(opcional na edição)</span></label>
+          <input type="password" id="cliente-senha" placeholder="••••••••" />
+        </div>
+        <div class="form-group">
+          <label for="cliente-telefone">Telefone</label>
+          <input type="text" id="cliente-telefone" placeholder="(00) 00000-0000" />
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="cliente-empresa">Empresa</label>
+          <input type="text" id="cliente-empresa" placeholder="Nome da empresa" />
+        </div>
+        <div class="form-group">
+          <label for="cliente-plano">Plano</label>
+          <select id="cliente-plano">
+            <option value="basico">Básico</option>
+            <option value="profissional">Profissional</option>
+            <option value="premium">Premium</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="cliente-perfil-mon">Perfil de Monitoramento</label>
+          <select id="cliente-perfil-mon">
+            <option value="">— Nenhum —</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="cliente-max-maquinas">Max Máquinas</label>
+          <input type="number" id="cliente-max-maquinas" min="1" value="5" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="cliente-obs">Observações</label>
+        <textarea id="cliente-obs" placeholder="Observações internas..."></textarea>
+      </div>
+      <div class="form-group">
+        <div class="checkbox-group">
+          <input type="checkbox" id="cliente-ativo" checked />
+          <label for="cliente-ativo">Cliente ativo</label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-cancel" onclick="fecharModal('modal-cliente')">Cancelar</button>
+        <button type="submit" class="btn-save" id="btn-save-cliente">Salvar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ===== MODAL USUÁRIO ===== -->
+<div class="modal-overlay" id="modal-usuario">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="modal-usuario-title">Novo Usuário</h2>
+      <button class="btn-close" onclick="fecharModal('modal-usuario')">✕</button>
+    </div>
+    <form id="form-usuario" onsubmit="salvarUsuario(event)">
+      <input type="hidden" id="usuario-id" />
+      <div class="form-row">
+        <div class="form-group">
+          <label for="usuario-nome">Nome *</label>
+          <input type="text" id="usuario-nome" required placeholder="Nome completo" />
+        </div>
+        <div class="form-group">
+          <label for="usuario-email">Email *</label>
+          <input type="email" id="usuario-email" required placeholder="email@exemplo.com" />
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="usuario-senha">Senha *</label>
+          <input type="password" id="usuario-senha" placeholder="••••••••" />
+        </div>
+        <div class="form-group">
+          <label for="usuario-perfil">Perfil</label>
+          <select id="usuario-perfil">
+            <option value="admin">Admin</option>
+            <option value="operador">Operador</option>
+            <option value="suporte">Suporte</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <div class="checkbox-group">
+          <input type="checkbox" id="usuario-ativo" checked />
+          <label for="usuario-ativo">Usuário ativo</label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-cancel" onclick="fecharModal('modal-usuario')">Cancelar</button>
+        <button type="submit" class="btn-save" id="btn-save-usuario">Salvar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ===== MODAL PERFIL ===== -->
+<div class="modal-overlay" id="modal-perfil">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="modal-perfil-title">Novo Perfil de Monitoramento</h2>
+      <button class="btn-close" onclick="fecharModal('modal-perfil')">✕</button>
+    </div>
+    <form id="form-perfil" onsubmit="salvarPerfil(event)">
+      <input type="hidden" id="perfil-id" />
+      <div class="form-row">
+        <div class="form-group">
+          <label for="perfil-nome">Nome *</label>
+          <input type="text" id="perfil-nome" required placeholder="Ex: Padrão" />
+        </div>
+        <div class="form-group">
+          <label for="perfil-limite">Limite Máquinas</label>
+          <input type="number" id="perfil-limite" min="1" value="10" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="perfil-desc">Descrição</label>
+        <input type="text" id="perfil-desc" placeholder="Descrição do perfil" />
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="perfil-intervalo">Intervalo (seg)</label>
+          <input type="number" id="perfil-intervalo" min="10" value="60" />
+        </div>
+        <div class="form-group">
+          <label for="perfil-cpu">Alerta CPU%</label>
+          <input type="number" id="perfil-cpu" min="1" max="100" value="85" />
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="perfil-ram">Alerta RAM%</label>
+          <input type="number" id="perfil-ram" min="1" max="100" value="85" />
+        </div>
+        <div class="form-group">
+          <label for="perfil-disco">Alerta Disco%</label>
+          <input type="number" id="perfil-disco" min="1" max="100" value="90" />
+        </div>
+      </div>
+      <div class="form-group">
+        <div class="checkbox-group">
+          <input type="checkbox" id="perfil-ativo" checked />
+          <label for="perfil-ativo">Perfil ativo</label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-cancel" onclick="fecharModal('modal-perfil')">Cancelar</button>
+        <button type="submit" class="btn-save" id="btn-save-perfil">Salvar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div id="toast"></div>
+
+<script>
+// ============================================================
+// AUTH — decode JWT and check admin role
+// ============================================================
+const token = localStorage.getItem('bbdati_token');
+
+if (!token) {
+  window.location.href = 'login.html';
+}
+
+function decodeJwt(t) {
+  try {
+    const payload = t.split('.')[1];
+    // Base64url -> Base64
+    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const padded  = base64.padEnd(base64.length + (4 - base64.length % 4) % 4, '=');
+    return JSON.parse(atob(padded));
+  } catch {
+    return null;
+  }
+}
+
+const claims = decodeJwt(token);
+
+if (!claims || claims.tipo !== 'sistema' || claims.perfil !== 'admin') {
+  window.location.href = 'dashboard.html';
+}
+
+document.getElementById('nomeAdmin').textContent = claims.nome || claims.sub || 'Admin';
+
+function sair() {
+  localStorage.removeItem('bbdati_token');
+  localStorage.removeItem('bbdati_nome');
+  window.location.href = 'login.html';
+}
+
+// ============================================================
+// NAVIGATION
+// ============================================================
+function showSection(name, el) {
+  document.querySelectorAll('.section-panel').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('sec-' + name).classList.add('active');
+  el.classList.add('active');
+}
+
+// ============================================================
+// ACESSO REMOTO
+// ============================================================
+async function gerarCodigoSuporte(event) {
+  event.preventDefault();
+  const button = document.getElementById('btn-generate-support');
+  button.disabled = true;
+  button.textContent = 'Gerando...';
+  try {
+    const data = await api('POST', '/api_remote/support_codes.php?action=generate', {
+      customer: document.getElementById('support-customer').value.trim()
+    });
+    document.getElementById('support-code-value').textContent = data.code;
+    document.getElementById('support-code-expiry').textContent = 'Válido por ' + data.expiresInMinutes + ' minutos';
+    document.getElementById('support-code-result').style.display = 'block';
+    document.getElementById('support-customer').value = '';
+    carregarCodigosSuporte();
+    showToast('Código de atendimento gerado.');
+  } catch (error) {
+    showToast('Erro: ' + error.message, 'error');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Gerar código de acesso';
+  }
+}
+
+function copiarCodigoSuporte() {
+  const code = document.getElementById('support-code-value').textContent;
+  if (!code) return;
+  navigator.clipboard.writeText(code).then(() => {
+    const button = document.getElementById('btn-copy-support');
+    button.textContent = '✅ Código copiado';
+    setTimeout(() => button.textContent = '📋 Copiar código', 1800);
+  });
+}
+
+async function carregarCodigosSuporte(silent = false) {
+  const tbody = document.getElementById('support-codes-body');
+  if (!silent) tbody.innerHTML = '<tr class="loading-row"><td colspan="5">Carregando...</td></tr>';
+  try {
+    const data = await api('GET', '/api_remote/support_codes.php?action=list');
+    const items = data.items || [];
+    if (!items.length) {
+      tbody.innerHTML = '<tr class="empty-row"><td colspan="5">Nenhum atendimento gerado.</td></tr>';
+      return;
+    }
+    const status = { active: ['Aguardando', 'badge-blue'], used: ['Baixado', 'badge-gray'], ready: ['Pronto', 'badge-green'], expired: ['Expirado', 'badge-gray'] };
+    tbody.innerHTML = items.slice(0, 25).map(item => {
+      const label = status[item.status] || status.expired;
+      const remoteId = item.rustdeskId ? esc(item.rustdeskId) : '—';
+      let action = '<span style="color:var(--muted);font-size:12px">Aguardando cliente</span>';
+      if (item.rustdeskId) {
+        action = `<button class="btn-edit" style="border-color:var(--green);color:var(--green);white-space:nowrap" onclick="iniciarAcessoRemoto('${esc(item.rustdeskId)}')">🖥️ Acessar</button>`;
+      } else if (item.status === 'used') {
+        action = `<button class="btn-edit" style="white-space:nowrap" onclick="vincularIdManual('${item.id}')">🔗 Informar ID</button>`;
+      }
+      return `<tr><td>${esc(item.customer)}</td><td style="font-family:monospace;color:var(--accent)">${remoteId}</td><td>${formatSupportDate(item.createdAt)}</td><td><span class="badge ${label[1]}">${label[0]}</span></td><td>${action}</td></tr>`;
+    }).join('');
+  } catch (error) {
+    tbody.innerHTML = '<tr class="empty-row"><td colspan="5">Erro ao carregar: ' + esc(error.message) + '</td></tr>';
+  }
+}
+
+function formatSupportDate(value) {
+  return new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value));
+}
+
+function iniciarAcessoRemoto(rustdeskId) {
+  navigator.clipboard.writeText(rustdeskId).catch(() => {});
+  showToast('ID ' + rustdeskId + ' copiado. Abrindo o RustDesk...');
+  window.location.href = 'rustdesk://connection/new/' + encodeURIComponent(rustdeskId);
+}
+
+async function vincularIdManual(itemId) {
+  const informed = prompt('Digite o ID exibido no RustDesk do cliente:');
+  if (!informed) return;
+  const rustdeskId = informed.replace(/\s/g, '').trim();
+  try {
+    await api('POST', '/api_remote/support_codes.php?action=admin_set_id', { id: itemId, rustdeskId });
+    showToast('ID vinculado. O atendimento está pronto para acesso.');
+    carregarCodigosSuporte();
+  } catch (error) {
+    showToast('Erro: ' + error.message, 'error');
+  }
+}
+
+async function limparAcessosAntigos() {
+  const confirmed = confirm('Remover todos os acessos utilizados, prontos e expirados?\n\nOs códigos ativos ainda não usados serão preservados.');
+  if (!confirmed) return;
+  try {
+    const result = await api('POST', '/api_remote/support_codes.php?action=clear_old', {});
+    const total = Number(result.removed || 0);
+    showToast(total === 1 ? '1 acesso antigo removido.' : total + ' acessos antigos removidos.');
+    carregarCodigosSuporte();
+  } catch (error) {
+    showToast('Erro: ' + error.message, 'error');
+  }
+}
+
+setInterval(() => {
+  if (document.getElementById('sec-suporte-remoto').classList.contains('active')) carregarCodigosSuporte(true);
+}, 10000);
+
+// ============================================================
+// TOAST
+// ============================================================
+let toastTimer;
+function showToast(msg, type = 'success') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'show ' + type;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.className = ''; }, 3500);
+}
+
+// ============================================================
+// API HELPER
+// ============================================================
+async function api(method, path, body) {
+  const opts = {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer ' + token,
+    },
+  };
+  if (body) opts.body = JSON.stringify(body);
+  const resp = await fetch(path, opts);
+  if (resp.status === 401) { sair(); return null; }
+  if (!resp.ok) {
+    const err = await resp.json().catch(() => ({}));
+    throw new Error(err.mensagem || err.message || 'Erro ' + resp.status);
+  }
+  if (resp.status === 204) return null;
+  return resp.json();
+}
+
+// ============================================================
+// MODAL HELPERS
+// ============================================================
+function abrirModal(id) {
+  document.getElementById(id).classList.add('open');
+}
+function fecharModal(id) {
+  document.getElementById(id).classList.remove('open');
+}
+// Close on overlay click
+document.querySelectorAll('.modal-overlay').forEach(overlay => {
+  overlay.addEventListener('click', e => {
+    if (e.target === overlay) overlay.classList.remove('open');
+  });
+});
+
+// ============================================================
+// ===== CLIENTES =====
+// ============================================================
+let clientes = [];
+
+async function carregarClientes() {
+  try {
+    clientes = await api('GET', '/api/admin/clientes') || [];
+    renderClientes();
+  } catch (e) {
+    document.getElementById('tbody-clientes').innerHTML =
+      '<tr class="empty-row"><td colspan="7">Erro ao carregar: ' + e.message + '</td></tr>';
+  }
+}
+
+function renderClientes() {
+  const tbody = document.getElementById('tbody-clientes');
+  if (!clientes.length) {
+    tbody.innerHTML = '<tr class="empty-row"><td colspan="7">Nenhum cliente cadastrado.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = clientes.map(c => `
+    <tr>
+      <td>${esc(c.nome)}</td>
+      <td>${esc(c.empresa || '—')}</td>
+      <td>${esc(c.email)}</td>
+      <td><span class="badge badge-blue">${esc(c.plano || 'basico')}</span></td>
+      <td>${c.maxMaquinas ?? c.max_maquinas ?? '—'}</td>
+      <td><span class="badge ${c.ativo ? 'badge-green' : 'badge-red'}">${c.ativo ? 'Ativo' : 'Inativo'}</span></td>
+      <td style="white-space:nowrap">
+        <button class="btn-edit" onclick="editarCliente(${Number(c.id)})">✏️ Editar</button>
+        <button class="btn-edit" style="border-color:var(--red);color:var(--red)" onclick="excluirCliente(${Number(c.id)}, this)">🗑 Excluir</button>
+      </td>
+    </tr>
+  `).join('');
+}
+
+function abrirModalCliente() {
+  document.getElementById('modal-cliente-title').textContent = 'Novo Cliente';
+  document.getElementById('form-cliente').reset();
+  document.getElementById('cliente-id').value = '';
+  document.getElementById('cliente-ativo').checked = true;
+  document.getElementById('cliente-max-maquinas').value = 5;
+  document.getElementById('cliente-plano').value = 'basico';
+  document.getElementById('senha-hint').style.display = 'none';
+  document.getElementById('cliente-senha').required = true;
+  carregarPerfisNoSelect('cliente-perfil-mon');
+  abrirModal('modal-cliente');
+}
+
+function editarCliente(id) {
+  const c = clientes.find(x => x.id === id);
+  if (!c) return;
+  document.getElementById('modal-cliente-title').textContent = 'Editar Cliente';
+  document.getElementById('cliente-id').value = c.id;
+  document.getElementById('cliente-nome').value = c.nome || '';
+  document.getElementById('cliente-email').value = c.email || '';
+  document.getElementById('cliente-senha').value = '';
+  document.getElementById('cliente-senha').required = false;
+  document.getElementById('senha-hint').style.display = '';
+  document.getElementById('cliente-telefone').value = c.telefone || '';
+  document.getElementById('cliente-empresa').value = c.empresa || '';
+  document.getElementById('cliente-plano').value = c.plano || 'basico';
+  document.getElementById('cliente-max-maquinas').value = c.maxMaquinas ?? c.max_maquinas ?? 5;
+  document.getElementById('cliente-obs').value = c.observacoes || c.obs || '';
+  document.getElementById('cliente-ativo').checked = !!c.ativo;
+  carregarPerfisNoSelect('cliente-perfil-mon', c.perfilMonitoramentoId ?? c.perfil_monitoramento_id);
+  abrirModal('modal-cliente');
+}
+
+async function excluirCliente(id, button) {
+  const cliente = clientes.find(c => Number(c.id) === id);
+  if (!cliente) return;
+  if (!confirm(`Excluir o cliente "${cliente.nome}"? Esta ação não pode ser desfeita. Clientes com licenças vinculadas não podem ser excluídos.`)) return;
+  button.disabled = true;
+  button.textContent = 'Excluindo...';
+  try {
+    await api('DELETE', '/api_remote/clientes_delete.php?id=' + id);
+    showToast('Cliente excluído com sucesso.');
+    await carregarClientes();
+  } catch (error) {
+    showToast(error.message, 'error');
+    button.disabled = false;
+    button.textContent = '🗑 Excluir';
+  }
+}
+
+async function salvarCliente(e) {
+  e.preventDefault();
+  const btn = document.getElementById('btn-save-cliente');
+  btn.disabled = true;
+  btn.textContent = 'Salvando...';
+
+  const id = document.getElementById('cliente-id').value;
+  const senha = document.getElementById('cliente-senha').value;
+
+  const body = {
+    nome:                  document.getElementById('cliente-nome').value.trim(),
+    email:                 document.getElementById('cliente-email').value.trim(),
+    telefone:              document.getElementById('cliente-telefone').value.trim(),
+    empresa:               document.getElementById('cliente-empresa').value.trim(),
+    plano:                 document.getElementById('cliente-plano').value,
+    perfilMonitoramentoId: document.getElementById('cliente-perfil-mon').value || null,
+    maxMaquinas:           parseInt(document.getElementById('cliente-max-maquinas').value) || 5,
+    observacoes:           document.getElementById('cliente-obs').value.trim(),
+    ativo:                 document.getElementById('cliente-ativo').checked,
+  };
+  if (senha) body.senha = senha;
+
+  try {
+    if (id) {
+      await api('PUT', '/api/admin/clientes/' + id, body);
+      showToast('Cliente atualizado com sucesso!');
+    } else {
+      body.senha = senha;
+      await api('POST', '/api/admin/clientes', body);
+      showToast('Cliente criado com sucesso!');
+    }
+    fecharModal('modal-cliente');
+    carregarClientes();
+  } catch (err) {
+    showToast('Erro: ' + err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Salvar';
+  }
+}
+
+// ============================================================
+// ===== USUÁRIOS =====
+// ============================================================
+let usuarios = [];
+
+async function carregarUsuarios() {
+  try {
+    usuarios = await api('GET', '/api/admin/usuarios') || [];
+    renderUsuarios();
+  } catch (e) {
+    document.getElementById('tbody-usuarios').innerHTML =
+      '<tr class="empty-row"><td colspan="5">Erro ao carregar: ' + e.message + '</td></tr>';
+  }
+}
+
+function renderUsuarios() {
+  const tbody = document.getElementById('tbody-usuarios');
+  if (!usuarios.length) {
+    tbody.innerHTML = '<tr class="empty-row"><td colspan="5">Nenhum usuário cadastrado.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = usuarios.map(u => `
+    <tr>
+      <td>${esc(u.nome)}</td>
+      <td>${esc(u.email)}</td>
+      <td><span class="badge ${perfilBadge(u.perfil)}">${esc(u.perfil || '—')}</span></td>
+      <td><span class="badge ${u.ativo ? 'badge-green' : 'badge-red'}">${u.ativo ? 'Ativo' : 'Inativo'}</span></td>
+      <td><button class="btn-edit" onclick="editarUsuario(${u.id})">✏️ Editar</button></td>
+    </tr>
+  `).join('');
+}
+
+function perfilBadge(p) {
+  if (p === 'admin') return 'badge-blue';
+  if (p === 'operador') return 'badge-green';
+  return 'badge-gray';
+}
+
+function abrirModalUsuario() {
+  document.getElementById('modal-usuario-title').textContent = 'Novo Usuário';
+  document.getElementById('form-usuario').reset();
+  document.getElementById('usuario-id').value = '';
+  document.getElementById('usuario-ativo').checked = true;
+  document.getElementById('usuario-senha').required = true;
+  abrirModal('modal-usuario');
+}
+
+function editarUsuario(id) {
+  const u = usuarios.find(x => x.id === id);
+  if (!u) return;
+  document.getElementById('modal-usuario-title').textContent = 'Editar Usuário';
+  document.getElementById('usuario-id').value = u.id;
+  document.getElementById('usuario-nome').value = u.nome || '';
+  document.getElementById('usuario-email').value = u.email || '';
+  document.getElementById('usuario-senha').value = '';
+  document.getElementById('usuario-senha').required = false;
+  document.getElementById('usuario-perfil').value = u.perfil || 'operador';
+  document.getElementById('usuario-ativo').checked = !!u.ativo;
+  abrirModal('modal-usuario');
+}
+
+async function salvarUsuario(e) {
+  e.preventDefault();
+  const btn = document.getElementById('btn-save-usuario');
+  btn.disabled = true;
+  btn.textContent = 'Salvando...';
+
+  const id = document.getElementById('usuario-id').value;
+  const senha = document.getElementById('usuario-senha').value;
+
+  const body = {
+    nome:   document.getElementById('usuario-nome').value.trim(),
+    email:  document.getElementById('usuario-email').value.trim(),
+    perfil: document.getElementById('usuario-perfil').value,
+    ativo:  document.getElementById('usuario-ativo').checked,
+  };
+  if (senha) body.senha = senha;
+
+  try {
+    if (id) {
+      await api('PUT', '/api/admin/usuarios/' + id, body);
+      showToast('Usuário atualizado com sucesso!');
+    } else {
+      if (!senha) { showToast('Senha obrigatória para novo usuário.', 'error'); return; }
+      body.senha = senha;
+      await api('POST', '/api/admin/usuarios', body);
+      showToast('Usuário criado com sucesso!');
+    }
+    fecharModal('modal-usuario');
+    carregarUsuarios();
+  } catch (err) {
+    showToast('Erro: ' + err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Salvar';
+  }
+}
+
+// ============================================================
+// ===== PERFIS =====
+// ============================================================
+let perfis = [];
+
+async function carregarPerfis() {
+  try {
+    perfis = await api('GET', '/api/admin/perfis') || [];
+    renderPerfis();
+  } catch (e) {
+    document.getElementById('tbody-perfis').innerHTML =
+      '<tr class="empty-row"><td colspan="8">Erro ao carregar: ' + e.message + '</td></tr>';
+  }
+}
+
+function renderPerfis() {
+  const tbody = document.getElementById('tbody-perfis');
+  if (!perfis.length) {
+    tbody.innerHTML = '<tr class="empty-row"><td colspan="8">Nenhum perfil cadastrado.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = perfis.map(p => `
+    <tr>
+      <td>${esc(p.nome)}</td>
+      <td>${p.limiteMaquinas ?? p.limite_maquinas ?? '—'}</td>
+      <td>${p.intervaloSeg ?? p.intervalo_seg ?? '—'}</td>
+      <td>${p.alertaCpu ?? p.alerta_cpu ?? '—'}%</td>
+      <td>${p.alertaRam ?? p.alerta_ram ?? '—'}%</td>
+      <td>${p.alertaDisco ?? p.alerta_disco ?? '—'}%</td>
+      <td><span class="badge ${p.ativo ? 'badge-green' : 'badge-red'}">${p.ativo ? 'Ativo' : 'Inativo'}</span></td>
+      <td><button class="btn-edit" onclick="editarPerfil(${p.id})">✏️ Editar</button></td>
+    </tr>
+  `).join('');
+}
+
+function abrirModalPerfil() {
+  document.getElementById('modal-perfil-title').textContent = 'Novo Perfil de Monitoramento';
+  document.getElementById('form-perfil').reset();
+  document.getElementById('perfil-id').value = '';
+  document.getElementById('perfil-ativo').checked = true;
+  document.getElementById('perfil-limite').value = 10;
+  document.getElementById('perfil-intervalo').value = 60;
+  document.getElementById('perfil-cpu').value = 85;
+  document.getElementById('perfil-ram').value = 85;
+  document.getElementById('perfil-disco').value = 90;
+  abrirModal('modal-perfil');
+}
+
+function editarPerfil(id) {
+  const p = perfis.find(x => x.id === id);
+  if (!p) return;
+  document.getElementById('modal-perfil-title').textContent = 'Editar Perfil';
+  document.getElementById('perfil-id').value = p.id;
+  document.getElementById('perfil-nome').value = p.nome || '';
+  document.getElementById('perfil-desc').value = p.descricao || '';
+  document.getElementById('perfil-limite').value = p.limiteMaquinas ?? p.limite_maquinas ?? 10;
+  document.getElementById('perfil-intervalo').value = p.intervaloSeg ?? p.intervalo_seg ?? 60;
+  document.getElementById('perfil-cpu').value = p.alertaCpu ?? p.alerta_cpu ?? 85;
+  document.getElementById('perfil-ram').value = p.alertaRam ?? p.alerta_ram ?? 85;
+  document.getElementById('perfil-disco').value = p.alertaDisco ?? p.alerta_disco ?? 90;
+  document.getElementById('perfil-ativo').checked = !!p.ativo;
+  abrirModal('modal-perfil');
+}
+
+async function salvarPerfil(e) {
+  e.preventDefault();
+  const btn = document.getElementById('btn-save-perfil');
+  btn.disabled = true;
+  btn.textContent = 'Salvando...';
+
+  const id = document.getElementById('perfil-id').value;
+  const body = {
+    nome:           document.getElementById('perfil-nome').value.trim(),
+    descricao:      document.getElementById('perfil-desc').value.trim(),
+    limiteMaquinas: parseInt(document.getElementById('perfil-limite').value) || 10,
+    intervaloSeg:   parseInt(document.getElementById('perfil-intervalo').value) || 60,
+    alertaCpu:      parseInt(document.getElementById('perfil-cpu').value) || 85,
+    alertaRam:      parseInt(document.getElementById('perfil-ram').value) || 85,
+    alertaDisco:    parseInt(document.getElementById('perfil-disco').value) || 90,
+    ativo:          document.getElementById('perfil-ativo').checked,
+  };
+
+  try {
+    if (id) {
+      await api('PUT', '/api/admin/perfis/' + id, body);
+      showToast('Perfil atualizado com sucesso!');
+    } else {
+      await api('POST', '/api/admin/perfis', body);
+      showToast('Perfil criado com sucesso!');
+    }
+    fecharModal('modal-perfil');
+    carregarPerfis();
+  } catch (err) {
+    showToast('Erro: ' + err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Salvar';
+  }
+}
+
+// ============================================================
+// ===== CONTROLE =====
+// ============================================================
+const controle = { sistemas: [], instalacoes: [], licencas: [], pagamentos: [] };
+const controleTipos = ['sistemas','instalacoes','licencas','pagamentos'];
+const controleColunas = { sistemas: 6, instalacoes: 8, licencas: 11, pagamentos: 8 };
+let controleCarregado = false;
+
+function mostrarControle(tipo) {
+  document.querySelectorAll('.controle-tab').forEach(b => b.classList.toggle('active', b.dataset.controle === tipo));
+  document.querySelectorAll('.controle-view').forEach(v => v.classList.toggle('active', v.id === 'controle-' + tipo));
+}
+
+async function carregarControle(forcar = false) {
+  if (controleCarregado && !forcar) return;
+  try {
+    const dados = await Promise.all(controleTipos.map(tipo => api('GET', '/api_remote/controle.php?tipo=' + tipo)));
+    controleTipos.forEach((tipo, i) => { controle[tipo] = dados[i] || []; renderControle(tipo); });
+    document.querySelector('[data-controle="instalacoes"]').textContent = 'Instalações (' + controle.instalacoes.length + ')';
+    controleCarregado = true;
+  } catch (e) {
+    controleTipos.forEach(tipo => {
+      document.getElementById('tbody-' + tipo).innerHTML = `<tr class="empty-row"><td colspan="${controleColunas[tipo]}">Erro ao carregar: ${esc(e.message)}</td></tr>`;
+    });
+  }
+}
+
+function brl(valor) { return Number(valor || 0).toLocaleString('pt-BR', { style:'currency', currency:'BRL' }); }
+function dataBr(valor) { return valor ? String(valor).slice(0,10).split('-').reverse().join('/') : '—'; }
+function hojeLocal() { const d = new Date(); return [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-'); }
+function resumo(valor) { const s = String(valor || '—'); return esc(s.length > 90 ? s.slice(0,87) + '...' : s); }
+function badgeControle(status) {
+  const cor = ['ativa','pago'].includes(status) ? 'badge-green' : ['suspensa','pendente'].includes(status) ? 'badge-blue' : 'badge-gray';
+  return `<span class="badge ${cor}">${esc(status)}</span>`;
+}
+function renderControle(tipo) {
+  const tbody = document.getElementById('tbody-' + tipo);
+  const linhas = controle[tipo];
+  if (!linhas.length) { tbody.innerHTML = `<tr class="empty-row"><td colspan="${controleColunas[tipo]}">Nenhum registro cadastrado.</td></tr>`; return; }
+  tbody.innerHTML = linhas.map(item => {
+    const editar = `<button class="btn-edit" onclick="abrirControle('${tipo}',${Number(item.id)})">✏️ Editar</button>`;
+    if (tipo === 'sistemas') return `<tr><td>${esc(item.nome)}</td><td>${resumo(item.descricao)}</td><td>${resumo(item.perfil_utilizacao)}</td><td>${resumo(item.perfil_gerenciamento)}</td><td>${badgeControle(item.ativo ? 'ativa' : 'inativa')}</td><td>${editar}</td></tr>`;
+    if (tipo === 'instalacoes') {
+      const acao = item.licenca_id ? `<button class="btn-edit" onclick="mostrarControle('licencas');abrirControle('licencas',${Number(item.licenca_id)})">✏️ Licença</button>` : `<button class="btn-edit" onclick="mostrarControle('licencas');abrirControle('licencas',null,${Number(item.id)})">+ Licença</button>`;
+      return `<tr><td>${esc(item.public_id)}</td><td>${esc(item.sistema_nome)}</td><td>${esc(item.hostname || '—')}</td><td>${esc(item.ip_origem)}</td><td>${esc(item.versao || '—')}</td><td>${dataBr(item.ultimo_contato)} ${esc(String(item.ultimo_contato || '').slice(11,16))}</td><td>${item.licenca_id ? badgeControle(item.licenca_status) + ' ' + esc(item.periodicidade) + ' · ' + dataBr(item.licenca_vencimento) : '<span class="badge badge-gray">sem licença</span>'}</td><td>${acao}</td></tr>`;
+    }
+    if (tipo === 'licencas') {
+      const vencida = item.status === 'ativa' && item.vencimento && item.vencimento.slice(0,10) < hojeLocal();
+      return `<tr><td>${esc(item.sistema_nome)}</td><td>${esc(item.cliente_nome)}</td><td>${esc(item.instalacao_codigo || '—')}</td><td>${esc(item.identificador || '—')}</td><td>${esc(item.periodicidade || 'mensal')}</td><td>${Number(item.quantidade)}</td><td>${dataBr(item.inicio)}</td><td>${dataBr(item.vencimento)}</td><td>${brl(item.valor_mensal)}</td><td>${vencida ? '<span class="badge badge-red">vencida</span>' : badgeControle(item.status)}</td><td>${editar}</td></tr>`;
+    }
+    const atrasado = item.status === 'pendente' && item.vencimento.slice(0,10) < hojeLocal();
+    return `<tr><td>${esc(item.sistema_nome)}</td><td>${esc(item.cliente_nome)}</td><td>${esc(item.competencia)}</td><td>${dataBr(item.vencimento)}</td><td>${brl(item.valor)}</td><td>${dataBr(item.pago_em)}</td><td>${atrasado ? '<span class="badge badge-red">atrasado</span>' : badgeControle(item.status)}</td><td>${editar}</td></tr>`;
+  }).join('');
+}
+
+function preencherSelect(id, itens, rotulo, selecionado) {
+  const select = document.getElementById(id);
+  select.innerHTML = '<option value="">Selecione</option>';
+  itens.forEach(item => {
+    const option = document.createElement('option');
+    option.value = item.id;
+    option.textContent = rotulo(item);
+    option.selected = String(item.id) === String(selecionado);
+    select.appendChild(option);
+  });
+}
+function preencherInstalacoesLicenca(selecionado) {
+  const sistemaId = document.getElementById('licenca-sistema').value;
+  preencherSelect('licenca-instalacao', controle.instalacoes.filter(x => String(x.sistema_id) === sistemaId), x => x.public_id + (x.hostname ? ' — ' + x.hostname : ''), selecionado);
+}
+function sugerirVencimentoLicenca() {
+  const inicio = document.getElementById('licenca-inicio').value;
+  if (!inicio) return;
+  const [ano, mes, dia] = inicio.split('-').map(Number);
+  const meses = document.getElementById('licenca-periodicidade').value === 'anual' ? 12 : 1;
+  const maxDia = new Date(ano, mes - 1 + meses + 1, 0).getDate();
+  const fim = new Date(ano, mes - 1 + meses, Math.min(dia, maxDia));
+  fim.setDate(fim.getDate() - 1);
+  document.getElementById('licenca-vencimento').value = [fim.getFullYear(), String(fim.getMonth()+1).padStart(2,'0'), String(fim.getDate()).padStart(2,'0')].join('-');
+}
+function abrirControle(tipo, id = null, instalacaoId = null) {
+  const item = id ? controle[tipo].find(x => Number(x.id) === Number(id)) : null;
+  document.getElementById('form-' + tipo).reset();
+  document.getElementById('titulo-' + tipo).textContent = (item ? 'Editar ' : 'Novo ') + ({ sistemas:'Sistema', licencas:'Licença', pagamentos:'Pagamento' }[tipo]);
+  if (tipo === 'sistemas') {
+    document.getElementById('sistema-id').value = item?.id || '';
+    document.getElementById('sistema-nome').value = item?.nome || '';
+    document.getElementById('sistema-descricao').value = item?.descricao || '';
+    document.getElementById('sistema-utilizacao').value = item?.perfil_utilizacao || '';
+    document.getElementById('sistema-gerenciamento').value = item?.perfil_gerenciamento || '';
+    document.getElementById('sistema-ativo').checked = item ? !!Number(item.ativo) : true;
+  } else if (tipo === 'licencas') {
+    if (!controle.sistemas.length) { showToast('Cadastre um sistema antes da licença.', 'error'); mostrarControle('sistemas'); return; }
+    if (!clientes.length) { showToast('Cadastre um cliente antes da licença.', 'error'); return; }
+    document.getElementById('licenca-id').value = item?.id || '';
+    const instalacao = instalacaoId ? controle.instalacoes.find(x => Number(x.id) === Number(instalacaoId)) : null;
+    preencherSelect('licenca-sistema', controle.sistemas, x => x.nome, item?.sistema_id || instalacao?.sistema_id);
+    preencherSelect('licenca-cliente', clientes, x => x.nome + ' — ' + x.email, item?.cliente_id);
+    preencherInstalacoesLicenca(item?.instalacao_id || instalacaoId);
+    document.getElementById('licenca-periodicidade').value = item?.periodicidade || 'mensal';
+    document.getElementById('licenca-identificador').value = item?.identificador || '';
+    document.getElementById('licenca-quantidade').value = item?.quantidade || 1;
+    document.getElementById('licenca-inicio').value = item?.inicio?.slice(0,10) || hojeLocal();
+    document.getElementById('licenca-vencimento').value = item?.vencimento?.slice(0,10) || '';
+    document.getElementById('licenca-valor').value = item?.valor_mensal || '0';
+    document.getElementById('licenca-status').value = item?.status || 'ativa';
+    document.getElementById('licenca-observacoes').value = item?.observacoes || '';
+    if (!item) sugerirVencimentoLicenca();
+  } else {
+    if (!controle.licencas.length) { showToast('Cadastre uma licença antes do pagamento.', 'error'); mostrarControle('licencas'); return; }
+    document.getElementById('pagamento-id').value = item?.id || '';
+    preencherSelect('pagamento-licenca', controle.licencas, x => x.sistema_nome + ' — ' + x.cliente_nome + (x.identificador ? ' (' + x.identificador + ')' : ''), item?.licenca_id);
+    document.getElementById('pagamento-competencia').value = item?.competencia || hojeLocal().slice(0,7);
+    document.getElementById('pagamento-vencimento').value = item?.vencimento?.slice(0,10) || '';
+    document.getElementById('pagamento-valor').value = item?.valor || '';
+    document.getElementById('pagamento-status').value = item?.status || 'pendente';
+    document.getElementById('pagamento-pago-em').value = item?.pago_em?.slice(0,10) || '';
+    document.getElementById('pagamento-observacoes').value = item?.observacoes || '';
+    atualizarPagoEm();
+  }
+  abrirModal('modal-' + tipo);
+}
+function atualizarPagoEm() {
+  const pago = document.getElementById('pagamento-status').value === 'pago';
+  document.getElementById('grupo-pago-em').style.display = pago ? '' : 'none';
+  document.getElementById('pagamento-pago-em').required = pago;
+}
+async function salvarControle(event, tipo) {
+  event.preventDefault();
+  const form = event.target, btn = form.querySelector('button[type=submit]');
+  const v = id => document.getElementById(id).value.trim();
+  let id, dados;
+  if (tipo === 'sistemas') {
+    id = v('sistema-id');
+    dados = { nome:v('sistema-nome'), descricao:v('sistema-descricao'), perfil_utilizacao:v('sistema-utilizacao'), perfil_gerenciamento:v('sistema-gerenciamento'), ativo:document.getElementById('sistema-ativo').checked };
+  } else if (tipo === 'licencas') {
+    id = v('licenca-id');
+    dados = { sistema_id:Number(v('licenca-sistema')), cliente_id:Number(v('licenca-cliente')), instalacao_id:v('licenca-instalacao') || null, periodicidade:v('licenca-periodicidade'), identificador:v('licenca-identificador'), quantidade:Number(v('licenca-quantidade')), inicio:v('licenca-inicio'), vencimento:v('licenca-vencimento'), valor_mensal:Number(v('licenca-valor')), status:v('licenca-status'), observacoes:v('licenca-observacoes') };
+  } else {
+    id = v('pagamento-id');
+    dados = { licenca_id:Number(v('pagamento-licenca')), competencia:v('pagamento-competencia'), vencimento:v('pagamento-vencimento'), valor:Number(v('pagamento-valor')), status:v('pagamento-status'), pago_em:v('pagamento-pago-em'), observacoes:v('pagamento-observacoes') };
+  }
+  btn.disabled = true;
+  try {
+    await api(id ? 'PUT' : 'POST', '/api_remote/controle.php?tipo=' + tipo + (id ? '&id=' + encodeURIComponent(id) : ''), dados);
+    fecharModal('modal-' + tipo);
+    showToast('Registro salvo com sucesso.');
+    await carregarControle(true);
+  } catch (e) { showToast('Erro: ' + e.message, 'error'); }
+  finally { btn.disabled = false; }
+}
+
+// ============================================================
+// HELPERS
+// ============================================================
+function esc(str) {
+  if (str == null) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+async function carregarPerfisNoSelect(selectId, selectedId) {
+  const sel = document.getElementById(selectId);
+  sel.innerHTML = '<option value="">— Nenhum —</option>';
+  try {
+    const lista = perfis.length ? perfis : (await api('GET', '/api/admin/perfis') || []);
+    lista.forEach(p => {
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = p.nome;
+      if (selectedId && String(p.id) === String(selectedId)) opt.selected = true;
+      sel.appendChild(opt);
+    });
+  } catch { /* silently fail */ }
+}
+
+// ============================================================
+// INIT — load all data
+// ============================================================
+carregarClientes();
+carregarUsuarios();
+carregarPerfis();
+</script>
+<script src="controle-loja.js?v=20261212loja1"></script>
+</body>
+</html>

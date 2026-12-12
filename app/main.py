@@ -14,9 +14,10 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from fastapi import Body, Depends, FastAPI, HTTPException, Query, Response, status
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request, Response, status
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
 from app.auth import (
     ALL_MODULES,
@@ -30,7 +31,8 @@ from app.auth import (
     verify_password,
 )
 from app.cert_manager import inspect_pfx_certificate, protect_cert_password, unprotect_cert_password
-from app.database import DB_PATH, db_session, init_db
+from app.database import current_db_path, db_session, init_db, reset_tenant_db_path, set_tenant_db_path
+from app.tenancy import initialize_tenant, monitor_call, tenant_db_path
 from app.sefaz_client import (
     build_signed_cancel_event, check_sefaz_status_servico, consult_nfe_status, sign_nfe_xml,
     transmit_cancel_event, transmit_nfe_sefaz,
@@ -77,8 +79,9 @@ PAYMENT_LABELS = {
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    init_db()
-    seed_database()
+    if os.environ.get("LOJA_MULTI_TENANT") != "1":
+        init_db()
+        seed_database()
     yield
 
 
@@ -98,6 +101,46 @@ async def no_cache_static(request, call_next):
     if request.url.path.startswith("/static") or request.url.path == "/":
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
     return response
+
+
+@app.middleware("http")
+async def tenant_access(request: Request, call_next):
+    if os.environ.get("LOJA_MULTI_TENANT") != "1":
+        return await call_next(request)
+    parts = request.scope["path"].split("/", 2)
+    slug = parts[1] if len(parts) > 1 else ""
+    try:
+        path = tenant_db_path(slug)
+    except ValueError:
+        return JSONResponse({"detail": "Loja não encontrada."}, status_code=404)
+    if len(parts) == 2 or (len(parts) == 3 and not parts[2]):
+        if request.scope["path"] == f"/{slug}":
+            return RedirectResponse(f"/{slug}/", status_code=308)
+    route_path = "/" + (parts[2] if len(parts) == 3 else "")
+    request.scope["root_path"] = f"/{slug}"
+    request.state.tenant_slug = slug
+    token = set_tenant_db_path(path)
+    try:
+        try:
+            license_info = monitor_call("status", slug)
+        except RuntimeError:
+            return JSONResponse({"detail": "Monitor de licenças indisponível. Tente novamente."}, status_code=503)
+        if not license_info.get("found"):
+            return JSONResponse({"detail": "Loja não encontrada."}, status_code=404)
+        request.state.license_info = license_info
+        activation_route = route_path in ("/api/activation/status", "/api/activation/activate")
+        if not license_info.get("active") or not license_info.get("activated"):
+            if route_path == "/" and request.method == "GET":
+                page = "license_blocked.html" if not license_info.get("active") else "activation.html"
+                return FileResponse(str(STATIC_DIR / page), headers={"Cache-Control": "no-store"})
+            if not activation_route:
+                return JSONResponse(
+                    {"detail": "Licença vencida ou suspensa." if not license_info.get("active") else "Ative esta loja antes de acessar."},
+                    status_code=403,
+                )
+        return await call_next(request)
+    finally:
+        reset_tenant_db_path(token)
 
 
 def _hydrate_product(conn, prod_row) -> dict[str, Any]:
@@ -139,10 +182,47 @@ def serve_service_worker():
                         headers={"Cache-Control": "no-store"})
 
 
+class ActivateStoreRequest(BaseModel):
+    code: str = Field(min_length=16, max_length=100)
+    password: str = Field(min_length=12, max_length=128)
+
+
+@app.get("/api/activation/status")
+def activation_status(request: Request):
+    if os.environ.get("LOJA_MULTI_TENANT") != "1":
+        raise HTTPException(status_code=404, detail="Recurso indisponível.")
+    info = request.state.license_info
+    return {key: info.get(key) for key in ("company", "active", "activated", "license_status", "expires_at")}
+
+
+@app.post("/api/activation/activate")
+def activate_store(payload: ActivateStoreRequest, request: Request):
+    if os.environ.get("LOJA_MULTI_TENANT") != "1":
+        raise HTTPException(status_code=404, detail="Recurso indisponível.")
+    info = request.state.license_info
+    if not info.get("active") or info.get("activated"):
+        raise HTTPException(status_code=409, detail="Esta loja não pode ser ativada neste momento.")
+    try:
+        result = monitor_call("activate", request.state.tenant_slug, payload.code.strip())
+    except RuntimeError as err:
+        raise HTTPException(status_code=503, detail="Monitor de licenças indisponível.") from err
+    if not result.get("ok"):
+        raise HTTPException(status_code=403, detail="Código de ativação inválido ou expirado.")
+    try:
+        initialize_tenant(result.get("company") or "Minha Loja", payload.password)
+    except Exception as err:
+        try:
+            monitor_call("release", request.state.tenant_slug, payload.code.strip())
+        except RuntimeError:
+            pass
+        raise HTTPException(status_code=503, detail="Não foi possível preparar a loja. Tente novamente.") from err
+    return {"ok": True, "message": "Loja ativada. Entre com o usuário master e a senha escolhida."}
+
+
 # ── Authentication ─────────────────────────────────────────────────────────────
 
 @app.post("/api/auth/login")
-def login(payload: LoginRequest, response: Response):
+def login(payload: LoginRequest, response: Response, request: Request):
     with db_session() as conn:
         user = conn.execute(
             "SELECT * FROM users WHERE username = ?", (payload.username.strip(),)
@@ -159,6 +239,7 @@ def login(payload: LoginRequest, response: Response):
         value=token,
         httponly=True,
         samesite="lax",
+        path=request.scope.get("root_path", "") + "/",
         max_age=12 * 3600,
     )
     perms = parse_user_permissions(user["role"], user["permissions_json"], user["username"])
@@ -176,9 +257,9 @@ def login(payload: LoginRequest, response: Response):
 
 
 @app.post("/api/auth/logout")
-def logout(response: Response, user: dict = Depends(get_current_user)):
+def logout(response: Response, request: Request, user: dict = Depends(get_current_user)):
     delete_session(user["token"])
-    response.delete_cookie("modafiscal_token")
+    response.delete_cookie("modafiscal_token", path=request.scope.get("root_path", "") + "/")
     return {"ok": True}
 
 
@@ -256,7 +337,7 @@ def upload_fiscal_certificate(payload: dict = Body(...), _: dict = Depends(requi
     if len(raw_bytes) < 64:
         raise HTTPException(status_code=422, detail="Arquivo de certificado inválido ou corrompido.")
 
-    certs_dir = DB_PATH.parent / "certs"
+    certs_dir = current_db_path().parent / "certs"
     certs_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     if os.name != "nt":
         certs_dir.chmod(0o700)

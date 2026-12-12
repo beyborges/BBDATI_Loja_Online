@@ -5,18 +5,33 @@ from __future__ import annotations
 import os
 import sqlite3
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Iterator
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE_DIR / "data"
 DB_PATH = Path(os.environ.get("LOJA_DB_PATH", str(DATA_DIR / "lojafiscal.db")))
+_tenant_db_path: ContextVar[Path | None] = ContextVar("tenant_db_path", default=None)
+
+
+def current_db_path() -> Path:
+    return _tenant_db_path.get() or DB_PATH
+
+
+def set_tenant_db_path(path: Path):
+    return _tenant_db_path.set(path)
+
+
+def reset_tenant_db_path(token) -> None:
+    _tenant_db_path.reset(token)
 
 
 def get_connection() -> sqlite3.Connection:
     """Create a configured SQLite connection with foreign keys enabled."""
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(DB_PATH), check_same_thread=False)
+    db_path = current_db_path()
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(db_path), check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
     return conn

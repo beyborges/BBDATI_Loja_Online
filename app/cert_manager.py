@@ -38,9 +38,9 @@ class _DATA_BLOB(ctypes.Structure):
 
 def _linux_secret_key() -> bytes:
     """Use a persistent, service-owned key outside the web document root."""
-    from app.database import DB_PATH
+    from app.database import current_db_path
 
-    path = Path(os.environ.get("MODAFISCAL_CERT_KEY_PATH", str(DB_PATH.parent / "certs" / "password.key")))
+    path = Path(os.environ.get("MODAFISCAL_CERT_KEY_PATH", str(current_db_path().parent / "certs" / "password.key")))
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)

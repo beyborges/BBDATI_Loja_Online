@@ -30,6 +30,14 @@ A instalação de teste está disponível em [BBDATI Loja Online](https://www.bb
 
 Se o Linux não reconhecer a cadeia TLS da SEFAZ-SP, obtenha o certificado público da [AC Raiz ICP-Brasil v10 no repositório oficial do ITI](https://www.gov.br/iti/pt-br/assuntos/repositorio/repositorio-ac-raiz) e configure `MODAFISCAL_SEFAZ_CA_BUNDLE` com o caminho PEM no servidor. A aplicação adiciona essa raiz à validação TLS padrão; não desative a verificação. O PFX, sua senha, o CSC, o banco e a chave Fernet ficam somente no servidor privado e nunca devem ser adicionados ao GitHub.
 
+### Lojas licenciadas por cliente
+
+O painel BBDATI recebe a opção **Controle Loja** (arquivos em `integrations/bbdati`). O administrador escolhe um cliente existente, registra a licença e um endereço exclusivo `https://www.bbdati.com.br/<slug>/`. Um código de ativação de uso único é mostrado somente no cadastro ou quando regenerado antes da ativação. O cliente abre o endereço, informa o código e define a senha do usuário `master` da sua própria loja.
+
+Cada slug usa um banco SQLite e uma pasta de certificado A1 privados em `LOJA_TENANT_ROOT/<slug>/`. A instância multiempresa consulta o monitor BBDATI em toda requisição, libera somente licenças ativas dentro do período e bloqueia o acesso quando vencidas ou suspensas. O ambiente fiscal de uma loja nova começa em homologação e com dados fiscais em branco; o cliente deve preenchê-los antes de emitir documentos.
+
+No servidor, aplique `integrations/bbdati/controle_loja_schema.sql` ao banco BBDATI, instale os PHPs de `integrations/bbdati` no `api_remote/` do site e os arquivos `area-cliente/` no painel. O PHP de administração e o helper CLI leem credenciais MySQL de arquivos privados separados (`/etc/bbdati-loja-admin-db.json`, grupo do Apache, e `/etc/bbdati-loja-runtime-db.json`, grupo `modafiscal`, ambos modo `0640`). Inicie a unidade `modafiscal-tenants.service` e adicione a regra HTTPS de `tenant-proxy.conf` ao VirtualHost depois das rotas específicas existentes. A instância antiga em `/Loja_Online/` permanece separada. Faça backup dos bancos, PFXs e chaves de cada cliente junto com o banco do monitor.
+
 ## Demonstração online
 
 ### GitHub Pages (somente demonstração no navegador)

@@ -1,4 +1,4 @@
-import { apiFetch, escapeHtml, showToast } from "../api.js?v=20261212cancel1";
+import { apiFetch, escapeHtml, showToast } from "../api.js?v=20261212tenant1";
 
 const ROLE_PRESETS = {
   operador: ["pdv", "caixa"],
