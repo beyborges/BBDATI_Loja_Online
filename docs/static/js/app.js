@@ -1,11 +1,11 @@
-import { apiFetch, escapeHtml, showToast } from "./api.js?v=20261212app1";
-import { renderLogin } from "./views/login.js?v=20261212app1";
-import { renderDashboard } from "./views/dashboard.js?v=20261212app1";
+import { apiFetch, escapeHtml, showToast } from "./api.js?v=20261212ios1";
+import { renderLogin } from "./views/login.js?v=20261212ios1";
+import { renderDashboard } from "./views/dashboard.js?v=20261212ios1";
 import { renderProducts } from "./views/products.js?v=20261211";
-import { renderPdv } from "./views/pdv.js?v=20261212app1";
-import { renderCash } from "./views/cash.js?v=20261212app1";
-import { renderSales } from "./views/sales.js?v=20261212app1";
-import { renderSettings } from "./views/settings.js?v=20261212app1";
+import { renderPdv } from "./views/pdv.js?v=20261212ios1";
+import { renderCash } from "./views/cash.js?v=20261212ios1";
+import { renderSales } from "./views/sales.js?v=20261212ios1";
+import { renderSettings } from "./views/settings.js?v=20261212ios1";
 import { renderControl } from "./views/control.js?v=20261211mobile2";
 
 const ICONS = {
@@ -45,26 +45,46 @@ window.addEventListener("appinstalled", () => {
 });
 
 function showInstallHelp() {
-  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent);
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const android = /Android/.test(navigator.userAgent);
-  const instructions = ios
-    ? "No navegador do iPhone, toque em Compartilhar e depois em Adicionar à Tela de Início. Confirme em Adicionar."
-    : android
+  const instructions = android
       ? "No Chrome do celular, toque no menu ⋮ e escolha Instalar app ou Adicionar à tela inicial. Confirme a instalação."
       : "No Chrome ou Edge, use o ícone de instalação na barra de endereço ou escolha Instalar ModaFiscal no menu do navegador.";
   const modalRoot = document.getElementById("modal-root");
   modalRoot.innerHTML = `
     <div class="modal-backdrop" id="install-backdrop">
       <div class="modal-box" style="max-width:460px;">
-        <div class="modal-head"><strong>Instalar AppCelular</strong><button type="button" class="btn btn-outline btn-sm" id="install-close">Fechar</button></div>
+        <div class="modal-head"><strong>${ios ? "Instalar no iPhone" : "Instalar AppCelular"}</strong><button type="button" class="btn btn-outline btn-sm" id="install-close">Fechar</button></div>
         <div class="modal-body">
-          <p>${instructions}</p>
+          ${ios ? `
+            <div class="ios-install-preview">
+              <img src="static/icons/icon-180.png" alt="Ícone ModaFiscal" width="54" height="54" />
+              <div><strong>ModaFiscal no iPhone</strong><div class="form-hint">Ícone na Tela de Início, abrindo como aplicativo.</div></div>
+            </div>
+            <ol class="ios-install-steps">
+              <li>Abra <strong>www.bbdati.com.br/Loja_Online/</strong> no <strong>Safari</strong>.</li>
+              <li>Toque em <strong>Compartilhar</strong> <span aria-label="ícone de compartilhar">□↑</span> na barra ou no menu da página.</li>
+              <li>Escolha <strong>Adicionar à Tela de Início</strong>. Se não aparecer, procure em <strong>Editar Ações</strong>.</li>
+              <li>Ative <strong>Abrir como App</strong>, se disponível, e toque em <strong>Adicionar</strong>.</li>
+            </ol>
+          ` : `<p>${instructions}</p>`}
           <p class="form-hint">O ícone abrirá este sistema. É necessária conexão com a internet para usar a loja e os recursos fiscais.</p>
         </div>
+        ${ios ? '<div class="modal-foot"><button type="button" class="btn btn-outline" id="install-copy">Copiar endereço para o Safari</button><button type="button" class="btn btn-primary" id="install-done">Entendi</button></div>' : ""}
       </div>
     </div>`;
   const close = () => { modalRoot.innerHTML = ""; };
   modalRoot.querySelector("#install-close").addEventListener("click", close);
+  modalRoot.querySelector("#install-done")?.addEventListener("click", close);
+  modalRoot.querySelector("#install-copy")?.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(new URL(".", document.baseURI).href);
+      showToast("Endereço copiado. Cole no Safari do iPhone.", "success");
+    } catch {
+      showToast("Abra www.bbdati.com.br/Loja_Online/ no Safari.", "info");
+    }
+  });
   modalRoot.querySelector("#install-backdrop").addEventListener("click", (event) => {
     if (event.target.id === "install-backdrop") close();
   });

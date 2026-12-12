@@ -300,6 +300,22 @@ body {
   background: #fff7ed;
 }
 
+.ios-install-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff9f0;
+}
+.ios-install-preview img { border-radius: 10px; flex-shrink: 0; }
+.ios-install-steps { padding-left: 25px; margin: 16px 0; line-height: 1.5; }
+.ios-install-steps li { margin-bottom: 10px; padding-left: 3px; }
+#install-backdrop .modal-foot { flex-wrap: wrap; }
+#install-backdrop .modal-foot .btn { min-height: 44px; }
+#install-copy { flex: 1; }
+
 .content {
   padding: 24px 26px 40px;
   max-width: 1440px;
