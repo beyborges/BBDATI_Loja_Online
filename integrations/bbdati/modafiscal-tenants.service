@@ -11,6 +11,7 @@ WorkingDirectory=/opt/modafiscal
 Environment=PYTHONDONTWRITEBYTECODE=1
 Environment=LOJA_MULTI_TENANT=1
 Environment=LOJA_TENANT_ROOT=/var/lib/modafiscal/tenants
+Environment=MODAFISCAL_SEFAZ_CA_BUNDLE=/opt/modafiscal/trust/icp-brasil-v10.pem
 Environment=MODAFISCAL_LICENSE_HELPER=/opt/lampp/htdocs/bbdati/api_remote/lojas_cli.php
 ExecStart=/opt/modafiscal/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8012 --proxy-headers --forwarded-allow-ips 127.0.0.1
 Restart=on-failure

@@ -8,7 +8,7 @@ import { renderCash } from "./views/cash.js?v=20261212padroes3";
 import { renderSales } from "./views/sales.js?v=20261212padroes3";
 import { renderReports } from "./views/reports.js?v=20261212padroes3";
 import { renderAccounting } from "./views/accounting.js?v=20261212padroes3";
-import { renderSettings } from "./views/settings.js?v=20261212padroes3";
+import { renderSettings } from "./views/settings.js?v=20261214sefaz1";
 import { renderControl } from "./views/control.js?v=20261212padroes3";
 
 window.WinMsg = WinMsg;

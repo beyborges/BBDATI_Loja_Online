@@ -35,13 +35,14 @@ export async function renderSettings(container) {
     }
 
     const hasCert = Boolean(cfg.has_certificate);
+    const sefazEnvironment = Number(cfg.ambiente) === 1 ? "Produção" : "Homologação";
 
     box.innerHTML = `
       <div class="card" style="margin-bottom:18px;">
         <div class="card-header">
           <div>
             <h3 class="card-title">Certificado Digital A1 (.pfx / .p12) para Emissão do Cupom</h3>
-            <div class="form-hint">Necessário para assinatura e transmissão de NFC-e (65) / NF-e (55) à SEFAZ em homologação.</div>
+            <div class="form-hint">Necessário para assinatura e transmissão de NFC-e (65) / NF-e (55) à SEFAZ em ${sefazEnvironment.toLowerCase()}.</div>
           </div>
           <span class="badge ${hasCert ? "badge-success" : "badge-warn"}">
             ${hasCert ? "Certificado A1 Ativo" : "Sem Certificado"}
@@ -128,7 +129,7 @@ export async function renderSettings(container) {
         cfg.has_cert_password = true;
         out.innerHTML = `
           <div class="alert ${res.ok ? "alert-success" : "alert-warn"}" style="margin-bottom:0;">
-            <strong>SEFAZ-${escapeHtml(cfg.uf)} (NFC-e Homologação):</strong>
+            <strong>SEFAZ-${escapeHtml(cfg.uf)} (NFC-e ${escapeHtml(sefazEnvironment)}):</strong>
             cStat <span class="mono">${escapeHtml(res.cStat || "-")}</span> — ${escapeHtml(res.xMotivo || "Sem motivo")}<br/>
             <span class="form-hint">Endpoint: ${escapeHtml(res.endpoint)} • HTTP ${res.http_status}</span>
           </div>`;
