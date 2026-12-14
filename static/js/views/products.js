@@ -21,6 +21,7 @@ export async function renderProducts(container) {
   let products = [];
   let search = "";
   let editingProduct = null; // null = list mode, object = form mode
+  const ibsCbsActive = () => ![1, 2].includes(Number(config?.crt)) || new Date().getFullYear() >= 2027;
 
   async function loadAll() {
     const [cat, cfg, fcfg, prods] = await Promise.all([
@@ -40,6 +41,7 @@ export async function renderProducts(container) {
   }
 
   function isVisible(key) {
+    if (key === "ibs_cbs" && !ibsCbsActive()) return false;
     return Boolean(fieldCfg(key).visible);
   }
 
@@ -74,9 +76,9 @@ export async function renderProducts(container) {
       mva_st: 0.0,
       cfop_interno: "5102",
       cfop_interestadual: "6102",
-      cst_pis: config?.crt === 3 ? "01" : "49",
+      cst_pis: config?.crt === 3 ? "01" : (config?.cst_pis_padrao || "49"),
       aliq_pis: config?.crt === 3 ? 0.65 : 0.0,
-      cst_cofins: config?.crt === 3 ? "01" : "49",
+      cst_cofins: config?.crt === 3 ? "01" : (config?.cst_cofins_padrao || "49"),
       aliq_cofins: config?.crt === 3 ? 3.0 : 0.0,
       cst_ibs_cbs: "000",
       c_class_trib: "000001",
@@ -265,7 +267,7 @@ export async function renderProducts(container) {
           <div class="modal-body">
             <p class="form-hint" style="margin-top:0;">
               Validação preventiva contra regras da SEFAZ para vestuário (Regime: <strong>${isSimples ? "Simples Nacional" : "Regime Normal"}</strong>):
-              NCM (Cap. 61/62), GTIN, CEST obrigatório para ST, CSOSN/CST, CFOP, PIS/COFINS não-monofásico e NT 2025.002 (IBS/CBS).
+              NCM (Cap. 61/62), GTIN, CEST obrigatório para ST, CSOSN/CST, CFOP e PIS/COFINS${ibsCbsActive() ? ' e NT 2025.002 (IBS/CBS)' : ''}.
             </p>
 
             ${
@@ -289,7 +291,7 @@ export async function renderProducts(container) {
                 <li><strong>NCM:</strong> <span class="mono">${escapeHtml(editingProduct.ncm)}</span> • <strong>Origem:</strong> ${editingProduct.origem}</li>
                 <li><strong>${isSimples ? "CSOSN" : "CST ICMS"}:</strong> <span class="mono">${escapeHtml(isSimples ? editingProduct.csosn : editingProduct.cst_icms)}</span> • <strong>CEST:</strong> <span class="mono">${escapeHtml(editingProduct.cest || "Não informado")}</span></li>
                 <li><strong>CFOP Interno / Ext:</strong> <span class="mono">${escapeHtml(editingProduct.cfop_interno)} / ${escapeHtml(editingProduct.cfop_interestadual)}</span></li>
-                <li><strong>NT 2025.002 (IBS/CBS):</strong> CST <span class="mono">${escapeHtml(editingProduct.cst_ibs_cbs)}</span> • cClassTrib <span class="mono">${escapeHtml(editingProduct.c_class_trib)}</span></li>
+                ${ibsCbsActive() ? `<li><strong>NT 2025.002 (IBS/CBS):</strong> CST <span class="mono">${escapeHtml(editingProduct.cst_ibs_cbs)}</span> • cClassTrib <span class="mono">${escapeHtml(editingProduct.c_class_trib)}</span></li>` : ''}
               </ul>
             </div>
           </div>
@@ -339,7 +341,7 @@ export async function renderProducts(container) {
                 <th>Código / Descrição da Peça</th>
                 <th>NCM / CEST</th>
                 <th>GTIN / UN</th>
-                <th>Tributação (${isSimples ? "CSOSN" : "CST"}) + NT 2025.002</th>
+                <th>Tributação (${isSimples ? "CSOSN" : "CST"})${ibsCbsActive() ? ' + NT 2025.002' : ''}</th>
                 <th>Grade / Estoque</th>
                 <th class="num">Preço Venda</th>
                 <th>Status SEFAZ</th>
@@ -388,7 +390,7 @@ export async function renderProducts(container) {
                   </td>
                   <td style="font-size:12px;">
                     <div>Orig ${p.origem} • ${isSimples ? `CSOSN ${escapeHtml(p.csosn)}` : `CST ${escapeHtml(p.cst_icms)}`} • CFOP ${escapeHtml(p.cfop_interno)}</div>
-                    <div class="form-hint">IBS/CBS: CST ${escapeHtml(p.cst_ibs_cbs)} • cClass ${escapeHtml(p.c_class_trib)} (${(p.aliq_ibs_uf + p.aliq_ibs_mun + p.aliq_cbs).toFixed(2)}%)</div>
+                    ${ibsCbsActive() ? `<div class="form-hint">IBS/CBS: CST ${escapeHtml(p.cst_ibs_cbs)} • cClass ${escapeHtml(p.c_class_trib)} (${(p.aliq_ibs_uf + p.aliq_ibs_mun + p.aliq_cbs).toFixed(2)}%)</div>` : ''}
                   </td>
                   <td>
                     <div style="font-weight:700;${p.estoque_baixo ? "color:var(--amber);" : ""}">${p.estoque_total} ${escapeHtml(p.u_com)}</div>
@@ -530,9 +532,9 @@ export async function renderProducts(container) {
         if (container.querySelector("#f-cfop-ext")) editingProduct.cfop_interestadual = (val("f-cfop-ext") ?? "").trim();
         if (container.querySelector("#f-cst-pis")) {
           editingProduct.cst_pis = val("f-cst-pis");
-          editingProduct.aliq_pis = num("f-aliq-pis", 0);
+          editingProduct.aliq_pis = [1, 2].includes(Number(config?.crt)) || editingProduct.cst_pis === "07" ? 0 : num("f-aliq-pis", 0);
           editingProduct.cst_cofins = val("f-cst-cofins");
-          editingProduct.aliq_cofins = num("f-aliq-cofins", 0);
+          editingProduct.aliq_cofins = [1, 2].includes(Number(config?.crt)) || editingProduct.cst_cofins === "07" ? 0 : num("f-aliq-cofins", 0);
         }
         if (container.querySelector("#f-cst-ibscbs")) {
           editingProduct.cst_ibs_cbs = val("f-cst-ibscbs");
@@ -862,7 +864,7 @@ export async function renderProducts(container) {
                     </div>
                     <div class="form-group">
                       <label>Alíquota PIS (%)</label>
-                      <input id="f-aliq-pis" type="number" step="0.01" min="0" value="${p.aliq_pis}" />
+                      <input id="f-aliq-pis" type="number" step="0.01" min="0" value="${[1, 2].includes(Number(config?.crt)) || p.cst_pis === '07' ? 0 : p.aliq_pis}" ${[1, 2].includes(Number(config?.crt)) || p.cst_pis === '07' ? 'disabled' : ''} />
                     </div>
                   </div>
                   <div class="grid-2">
@@ -876,7 +878,7 @@ export async function renderProducts(container) {
                     </div>
                     <div class="form-group">
                       <label>Alíquota COFINS (%)</label>
-                      <input id="f-aliq-cofins" type="number" step="0.01" min="0" value="${p.aliq_cofins}" />
+                      <input id="f-aliq-cofins" type="number" step="0.01" min="0" value="${[1, 2].includes(Number(config?.crt)) || p.cst_cofins === '07' ? 0 : p.aliq_cofins}" ${[1, 2].includes(Number(config?.crt)) || p.cst_cofins === '07' ? 'disabled' : ''} />
                     </div>
                   </div>`
                 : ""
@@ -1042,6 +1044,13 @@ export async function renderProducts(container) {
           })
         );
       } else {
+        for (const [tax, rate] of [["pis", "pis"], ["cofins", "cofins"]]) {
+          container.querySelector(`#f-cst-${tax}`)?.addEventListener("change", (event) => {
+            const input = container.querySelector(`#f-aliq-${rate}`);
+            input.disabled = [1, 2].includes(Number(config?.crt)) || event.target.value === "07";
+            if (input.disabled) input.value = "0";
+          });
+        }
         container.querySelector("#btn-cest-roupa")?.addEventListener("click", () => {
           container.querySelector("#f-cest").value = "2805900";
         });

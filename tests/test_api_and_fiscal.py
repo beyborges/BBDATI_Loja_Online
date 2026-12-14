@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 import io
 import os
 import sqlite3
@@ -18,7 +19,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from app.fiscal import calculate_mod11_dv, generate_valid_ean13, validate_gtin
+from app.fiscal import calculate_mod11_dv, generate_valid_ean13, ibs_cbs_applies, validate_gtin
 
 
 def _free_port() -> int:
@@ -28,6 +29,11 @@ def _free_port() -> int:
 
 
 class ModaFiscalTests(unittest.TestCase):
+    def test_simples_ibs_cbs_transition(self):
+        self.assertFalse(ibs_cbs_applies(1, date(2026, 12, 31)))
+        self.assertTrue(ibs_cbs_applies(1, date(2027, 1, 1)))
+        self.assertTrue(ibs_cbs_applies(3, date(2026, 12, 31)))
+
     @classmethod
     def setUpClass(cls):
         cls.tmp_dir = tempfile.TemporaryDirectory()
@@ -121,6 +127,12 @@ class ModaFiscalTests(unittest.TestCase):
 
     def test_03_sefaz_product_validation_blocks_rejections(self):
         headers = self._login_master()
+        _, config = self._req("GET", "/api/fiscal/config", headers=headers)
+        status_config, _ = self._req("PUT", "/api/fiscal/config", {
+            **config, "cst_pis_padrao": "07", "cst_cofins_padrao": "07",
+            "cst_ipi_padrao": "53", "c_enq_ipi_padrao": "999",
+        }, headers=headers)
+        self.assertEqual(status_config, 200)
 
         bad_product = {
             "codigo_interno": "ERR-001",
@@ -173,9 +185,9 @@ class ModaFiscalTests(unittest.TestCase):
             "cst_icms": "60",
             "cfop_interno": "5405",
             "cfop_interestadual": "6404",
-            "cst_pis": "49",
+            "cst_pis": "07",
             "aliq_pis": 0.0,
-            "cst_cofins": "49",
+            "cst_cofins": "07",
             "aliq_cofins": 0.0,
             "cst_ibs_cbs": "000",
             "c_class_trib": "000001",
@@ -255,14 +267,16 @@ class ModaFiscalTests(unittest.TestCase):
         self.assertEqual(sale["total"], 620.0)
         self.assertEqual(len(sale["chave_acesso"]), 44)
         self.assertEqual(sale["chave_acesso"][-1], calculate_mod11_dv(sale["chave_acesso"][:-1]))
-        self.assertGreater(sale["total_ibs"], 0)
-        self.assertGreater(sale["total_cbs"], 0)
+        self.assertEqual(sale["total_ibs"] > 0, ibs_cbs_applies(1))
+        self.assertEqual(sale["total_cbs"] > 0, ibs_cbs_applies(1))
 
         st_xml, xml_text = self._req("GET", f"/api/sales/{sale['id']}/xml", headers=headers)
         self.assertEqual(st_xml, 200)
         root = ET.fromstring(xml_text)
-        self.assertIn("IBSCBS", xml_text)
-        self.assertIn("IBSCBSTot", xml_text)
+        self.assertEqual("IBSCBSTot" in xml_text, ibs_cbs_applies(1))
+        self.assertIn("<IPINT><CST>53</CST></IPINT>", xml_text)
+        self.assertIn("<PISNT><CST>07</CST></PISNT>", xml_text)
+        self.assertIn("<COFINSNT><CST>07</CST></COFINSNT>", xml_text)
         self.assertIn("qrCode", xml_text)
         self.assertTrue(root.tag.endswith("NFe"))
 

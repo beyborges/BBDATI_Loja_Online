@@ -95,6 +95,10 @@ CREATE TABLE IF NOT EXISTS fiscal_config (
     prox_num_nfe INTEGER NOT NULL DEFAULT 1,
     csc_id TEXT NOT NULL DEFAULT '000001',
     csc_token TEXT NOT NULL DEFAULT 'MODA-FISCAL-SP-2026-CSC',
+    cst_pis_padrao TEXT NOT NULL DEFAULT '49',
+    cst_cofins_padrao TEXT NOT NULL DEFAULT '49',
+    cst_ipi_padrao TEXT NOT NULL DEFAULT '',
+    c_enq_ipi_padrao TEXT NOT NULL DEFAULT '',
     aliq_ibs_uf_padrao REAL NOT NULL DEFAULT 0.10,
     aliq_ibs_mun_padrao REAL NOT NULL DEFAULT 0.00,
     aliq_cbs_padrao REAL NOT NULL DEFAULT 0.90,
@@ -296,6 +300,12 @@ def init_db() -> None:
         cols = {row["name"] for row in conn.execute("PRAGMA table_info(fiscal_config)").fetchall()}
         if "fiscal_fields_config" not in cols:
             conn.execute("ALTER TABLE fiscal_config ADD COLUMN fiscal_fields_config TEXT DEFAULT ''")
+        for col_name, default in (
+            ("cst_pis_padrao", "49"), ("cst_cofins_padrao", "49"),
+            ("cst_ipi_padrao", ""), ("c_enq_ipi_padrao", ""),
+        ):
+            if col_name not in cols:
+                conn.execute(f"ALTER TABLE fiscal_config ADD COLUMN {col_name} TEXT NOT NULL DEFAULT '{default}'")
         for col_name in (
             "cert_filename",
             "cert_path",

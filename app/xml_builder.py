@@ -7,6 +7,8 @@ import re
 from typing import Any
 from xml.sax.saxutils import escape
 
+from app.fiscal import ibs_cbs_applies
+
 
 def _fmt(val: float, decimals: int = 2) -> str:
     return f"{float(val):.{decimals}f}"
@@ -20,13 +22,14 @@ def build_nfe_xml(
     cnf: str,
     dt: datetime | None = None,
 ) -> str:
-    """Build a structured SEFAZ NF-e (55) or NFC-e (65) XML including NT 2025.002 IBS/CBS."""
+    """Build a structured SEFAZ NF-e (55) or NFC-e (65) XML."""
     dt = dt or datetime.now()
     dh_emi = dt.strftime("%Y-%m-%dT%H:%M:%S-03:00")
     chave = sale_header["chave_acesso"]
     cdv = chave[-1]
     modelo = str(sale_header["modelo"])
     crt = int(config["crt"])
+    include_ibs_cbs = ibs_cbs_applies(crt, dt.date())
     cnpj_emit = "".join(ch for ch in config["cnpj"] if ch.isdigit()).zfill(14)
 
     ind_pres = "1"  # Operação presencial
@@ -89,6 +92,36 @@ def build_nfe_xml(
         if int(config["ambiente"]) == 2 and modelo == "65" and int(item["n_item"]) == 1:
             desc_grade = "NOTA FISCAL EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL"
 
+        ibs_cbs_xml = f"""
+        <IBSCBS>
+          <CST>{escape(item['cst_ibs_cbs'])}</CST>
+          <cClassTrib>{escape(item['c_class_trib'])}</cClassTrib>
+          <gIBSCBS>
+            <vBC>{_fmt(item['valor_total'])}</vBC>
+            <gIBSUF>
+              <pIBSUF>{_fmt(item['aliq_ibs_uf'], 4)}</pIBSUF>
+              <vIBSUF>{_fmt(item['valor_total'] * item['aliq_ibs_uf'] / 100.0)}</vIBSUF>
+            </gIBSUF>
+            <gIBSMun>
+              <pIBSMun>{_fmt(item['aliq_ibs_mun'], 4)}</pIBSMun>
+              <vIBSMun>{_fmt(item['valor_total'] * item['aliq_ibs_mun'] / 100.0)}</vIBSMun>
+            </gIBSMun>
+            <vIBS>{_fmt(item['valor_ibs'])}</vIBS>
+            <gCBS>
+              <pCBS>{_fmt(item['aliq_cbs'], 4)}</pCBS>
+              <vCBS>{_fmt(item['valor_cbs'])}</vCBS>
+            </gCBS>
+          </gIBSCBS>
+        </IBSCBS>""" if include_ibs_cbs else ""
+        pis_cst = str(item['cst_pis'])
+        cofins_cst = str(item['cst_cofins'])
+        pis_xml = (f"<PISNT><CST>{pis_cst}</CST></PISNT>" if pis_cst in ("04", "05", "06", "07", "08", "09")
+                   else f"<PISOutr><CST>{escape(pis_cst)}</CST><vBC>{_fmt(item['valor_total'])}</vBC><pPIS>{_fmt(item['aliq_pis'], 4)}</pPIS><vPIS>{_fmt(item['valor_pis'])}</vPIS></PISOutr>")
+        cofins_xml = (f"<COFINSNT><CST>{cofins_cst}</CST></COFINSNT>" if cofins_cst in ("04", "05", "06", "07", "08", "09")
+                      else f"<COFINSOutr><CST>{escape(cofins_cst)}</CST><vBC>{_fmt(item['valor_total'])}</vBC><pCOFINS>{_fmt(item['aliq_cofins'], 4)}</pCOFINS><vCOFINS>{_fmt(item['valor_cofins'])}</vCOFINS></COFINSOutr>")
+        ipi_cst = str(config.get("cst_ipi_padrao") or "")
+        ipi_enq = str(config.get("c_enq_ipi_padrao") or "")
+        ipi_xml = f"<IPI><cEnq>{escape(ipi_enq)}</cEnq><IPINT><CST>{escape(ipi_cst)}</CST></IPINT></IPI>" if (ipi_cst, ipi_enq) == ("53", "999") else ""
         det_blocks.append(f"""
     <det nItem="{item['n_item']}">
       <prod>
@@ -113,42 +146,10 @@ def build_nfe_xml(
         <ICMS>
           {icms_inner}
         </ICMS>
-        <PIS>
-          <PISOutr>
-            <CST>{escape(item['cst_pis'])}</CST>
-            <vBC>{_fmt(item['valor_total'])}</vBC>
-            <pPIS>{_fmt(item['aliq_pis'], 4)}</pPIS>
-            <vPIS>{_fmt(item['valor_pis'])}</vPIS>
-          </PISOutr>
-        </PIS>
-        <COFINS>
-          <COFINSOutr>
-            <CST>{escape(item['cst_cofins'])}</CST>
-            <vBC>{_fmt(item['valor_total'])}</vBC>
-            <pCOFINS>{_fmt(item['aliq_cofins'], 4)}</pCOFINS>
-            <vCOFINS>{_fmt(item['valor_cofins'])}</vCOFINS>
-          </COFINSOutr>
-        </COFINS>
-        <IBSCBS>
-          <CST>{escape(item['cst_ibs_cbs'])}</CST>
-          <cClassTrib>{escape(item['c_class_trib'])}</cClassTrib>
-          <gIBSCBS>
-            <vBC>{_fmt(item['valor_total'])}</vBC>
-            <gIBSUF>
-              <pIBSUF>{_fmt(item['aliq_ibs_uf'], 4)}</pIBSUF>
-              <vIBSUF>{_fmt(item['valor_total'] * item['aliq_ibs_uf'] / 100.0)}</vIBSUF>
-            </gIBSUF>
-            <gIBSMun>
-              <pIBSMun>{_fmt(item['aliq_ibs_mun'], 4)}</pIBSMun>
-              <vIBSMun>{_fmt(item['valor_total'] * item['aliq_ibs_mun'] / 100.0)}</vIBSMun>
-            </gIBSMun>
-            <vIBS>{_fmt(item['valor_ibs'])}</vIBS>
-            <gCBS>
-              <pCBS>{_fmt(item['aliq_cbs'], 4)}</pCBS>
-              <vCBS>{_fmt(item['valor_cbs'])}</vCBS>
-            </gCBS>
-          </gIBSCBS>
-        </IBSCBS>
+        {ipi_xml}
+        <PIS>{pis_xml}</PIS>
+        <COFINS>{cofins_xml}</COFINS>
+        {ibs_cbs_xml}
       </imposto>
     </det>""")
 
@@ -183,6 +184,36 @@ def build_nfe_xml(
     total_vbc = sum(i["base_icms"] for i in items)
     total_ibs_uf = sum(round(i["valor_total"] * i["aliq_ibs_uf"] / 100.0, 2) for i in items)
     total_ibs_mun = sum(round(i["valor_total"] * i["aliq_ibs_mun"] / 100.0, 2) for i in items)
+    ibs_cbs_total_xml = f"""
+      <IBSCBSTot>
+        <vBCIBSCBS>{_fmt(sale_header['total'])}</vBCIBSCBS>
+        <gIBS>
+          <gIBSUF>
+            <vDif>0.00</vDif>
+            <vDevTrib>0.00</vDevTrib>
+            <vIBSUF>{_fmt(total_ibs_uf)}</vIBSUF>
+          </gIBSUF>
+          <gIBSMun>
+            <vDif>0.00</vDif>
+            <vDevTrib>0.00</vDevTrib>
+            <vIBSMun>{_fmt(total_ibs_mun)}</vIBSMun>
+          </gIBSMun>
+          <vIBS>{_fmt(sale_header['total_ibs'])}</vIBS>
+          <vCredPres>0.00</vCredPres>
+          <vCredPresCondSus>0.00</vCredPresCondSus>
+        </gIBS>
+        <gCBS>
+          <vDif>0.00</vDif>
+          <vDevTrib>0.00</vDevTrib>
+          <vCBS>{_fmt(sale_header['total_cbs'])}</vCBS>
+          <vCredPres>0.00</vCredPres>
+          <vCredPresCondSus>0.00</vCredPresCondSus>
+        </gCBS>
+      </IBSCBSTot>""" if include_ibs_cbs else ""
+    fiscal_note = (
+        "PREVISAO FISCAL GERADA PELO MODAFISCAL ERP (NT 2025.002 IBS/CBS)."
+        if include_ibs_cbs else "DOCUMENTO GERADO PELO MODAFISCAL ERP."
+    )
     xml = f"""<?xml version="1.0" encoding="UTF-8"?>
 <NFe xmlns="http://www.portalfiscal.inf.br/nfe">
   <infNFe versao="4.00" Id="NFe{chave}">
@@ -248,31 +279,7 @@ def build_nfe_xml(
         <vNF>{_fmt(sale_header['total'])}</vNF>
         <vTotTrib>{_fmt(sale_header['total_aprox_tributos'])}</vTotTrib>
       </ICMSTot>
-      <IBSCBSTot>
-        <vBCIBSCBS>{_fmt(sale_header['total'])}</vBCIBSCBS>
-        <gIBS>
-          <gIBSUF>
-            <vDif>0.00</vDif>
-            <vDevTrib>0.00</vDevTrib>
-            <vIBSUF>{_fmt(total_ibs_uf)}</vIBSUF>
-          </gIBSUF>
-          <gIBSMun>
-            <vDif>0.00</vDif>
-            <vDevTrib>0.00</vDevTrib>
-            <vIBSMun>{_fmt(total_ibs_mun)}</vIBSMun>
-          </gIBSMun>
-          <vIBS>{_fmt(sale_header['total_ibs'])}</vIBS>
-          <vCredPres>0.00</vCredPres>
-          <vCredPresCondSus>0.00</vCredPresCondSus>
-        </gIBS>
-        <gCBS>
-          <vDif>0.00</vDif>
-          <vDevTrib>0.00</vDevTrib>
-          <vCBS>{_fmt(sale_header['total_cbs'])}</vCBS>
-          <vCredPres>0.00</vCredPres>
-          <vCredPresCondSus>0.00</vCredPresCondSus>
-        </gCBS>
-      </IBSCBSTot>
+      {ibs_cbs_total_xml}
     </total>
     <transp>
       <modFrete>9</modFrete>
@@ -281,7 +288,7 @@ def build_nfe_xml(
       <vTroco>{_fmt(sale_header['troco'])}</vTroco>
     </pag>
     <infAdic>
-      <infCpl>PREVISAO FISCAL GERADA PELO MODAFISCAL ERP (NT 2025.002 IBS/CBS). Val. Aprox. Tributos R$ {_fmt(sale_header['total_aprox_tributos'])} (Fonte IBPT).</infCpl>
+      <infCpl>{fiscal_note} Val. Aprox. Tributos R$ {_fmt(sale_header['total_aprox_tributos'])} (Fonte IBPT).</infCpl>
     </infAdic>
   </infNFe>{supl_xml}
 </NFe>"""

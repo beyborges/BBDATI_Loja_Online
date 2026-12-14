@@ -44,6 +44,7 @@ def _build_nfce_pdf(sale: dict[str, Any]) -> bytes:
     emit = sale["emitente"]
     items = sale["items"]
     payments = sale["payments"]
+    has_ibs_cbs = "<IBSCBS>" in (sale.get("xml_conteudo") or "")
 
     # Estimate dynamic receipt height in mm so everything fits cleanly on a single thermal page
     estimated_lines = 34 + (len(items) * 4) + len(payments)
@@ -138,7 +139,8 @@ def _build_nfce_pdf(sale: dict[str, Any]) -> bytes:
         c.drawString(
             left,
             y,
-            f"CSOSN/CST {it['csosn_cst']} | IBS/CBS ({it['cst_ibs_cbs']}/{it['c_class_trib']}): {_brl(it['valor_ibs'] + it['valor_cbs'])}",
+            (f"CSOSN/CST {it['csosn_cst']} | IBS/CBS ({it['cst_ibs_cbs']}/{it['c_class_trib']}): {_brl(it['valor_ibs'] + it['valor_cbs'])}"
+             if has_ibs_cbs else f"CSOSN/CST {it['csosn_cst']}"),
         )
         c.setFillColor(colors.black)
         y -= 3.4 * mm
@@ -187,7 +189,8 @@ def _build_nfce_pdf(sale: dict[str, Any]) -> bytes:
 
     line_sep()
     draw_center(f"Tributos Aprox. (Lei 12.741/2012): {_brl(sale['total_aprox_tributos'])}", size=6.4)
-    draw_center(f"Previsão NT 2025.002 — IBS: {_brl(sale['total_ibs'])} | CBS: {_brl(sale['total_cbs'])}", size=6.4)
+    if has_ibs_cbs:
+        draw_center(f"Previsão NT 2025.002 — IBS: {_brl(sale['total_ibs'])} | CBS: {_brl(sale['total_cbs'])}", size=6.4)
 
     c.showPage()
     c.save()
@@ -255,7 +258,8 @@ def _build_nfe_pdf(sale: dict[str, Any]) -> bytes:
     # Impostos
     c.rect(margin, y - 19 * mm, usable_w, 19 * mm)
     c.setFont("Helvetica-Bold", 7.5)
-    c.drawString(margin + 3 * mm, y - 4.5 * mm, "CÁLCULO DO IMPOSTO & PREVISÃO NT 2025.002 (IBS / CBS)")
+    has_ibs_cbs = "<IBSCBS>" in (sale.get("xml_conteudo") or "")
+    c.drawString(margin + 3 * mm, y - 4.5 * mm, "CÁLCULO DO IMPOSTO & PREVISÃO NT 2025.002 (IBS / CBS)" if has_ibs_cbs else "CÁLCULO DO IMPOSTO")
     c.setFont("Helvetica", 8)
     c.drawString(
         margin + 3 * mm,
@@ -265,7 +269,8 @@ def _build_nfe_pdf(sale: dict[str, Any]) -> bytes:
     c.drawString(
         margin + 3 * mm,
         y - 14.5 * mm,
-        f"ICMS: {_brl(sale['total_icms'])} | PIS: {_brl(sale['total_pis'])} | COFINS: {_brl(sale['total_cofins'])} | IBS: {_brl(sale['total_ibs'])} | CBS: {_brl(sale['total_cbs'])} | IBPT: {_brl(sale['total_aprox_tributos'])}",
+        (f"ICMS: {_brl(sale['total_icms'])} | PIS: {_brl(sale['total_pis'])} | COFINS: {_brl(sale['total_cofins'])} | IBS: {_brl(sale['total_ibs'])} | CBS: {_brl(sale['total_cbs'])} | IBPT: {_brl(sale['total_aprox_tributos'])}"
+         if has_ibs_cbs else f"ICMS: {_brl(sale['total_icms'])} | PIS: {_brl(sale['total_pis'])} | COFINS: {_brl(sale['total_cofins'])} | IBPT: {_brl(sale['total_aprox_tributos'])}"),
     )
     y -= 25 * mm
 

@@ -84,6 +84,10 @@ class FiscalConfigInput(BaseModel):
     prox_num_nfe: int = Field(1, ge=1)
     csc_id: str = "000001"
     csc_token: str = "MODA-FISCAL-SP-2026-CSC"
+    cst_pis_padrao: str = "49"
+    cst_cofins_padrao: str = "49"
+    cst_ipi_padrao: str = ""
+    c_enq_ipi_padrao: str = ""
     aliq_ibs_uf_padrao: float = 0.10
     aliq_ibs_mun_padrao: float = 0.00
     aliq_cbs_padrao: float = 0.90

@@ -575,8 +575,19 @@ def update_fiscal_config(payload: FiscalConfigInput, _: dict = Depends(require_m
 
     if len(data["cnpj"]) != 14:
         raise HTTPException(status_code=422, detail="CNPJ do emitente deve ter 14 dígitos.")
+    if data["cst_pis_padrao"] not in {"07", "49"} or data["cst_cofins_padrao"] not in {"07", "49"}:
+        raise HTTPException(status_code=422, detail="CST padrão de PIS/COFINS deve ser 07 ou 49.")
+    if (data["cst_ipi_padrao"], data["c_enq_ipi_padrao"]) not in {("", ""), ("53", "999")}:
+        raise HTTPException(status_code=422, detail="IPI padrão deve ficar vazio ou usar CST 53 / enquadramento 999.")
 
     with db_session() as conn:
+        existing_tax_defaults = conn.execute(
+            "SELECT cst_pis_padrao, cst_cofins_padrao, cst_ipi_padrao, c_enq_ipi_padrao FROM fiscal_config WHERE id = 1"
+        ).fetchone()
+        if existing_tax_defaults:
+            for field in ("cst_pis_padrao", "cst_cofins_padrao", "cst_ipi_padrao", "c_enq_ipi_padrao"):
+                if field not in payload.model_fields_set:
+                    data[field] = existing_tax_defaults[field]
         conn.execute(
             """
             UPDATE fiscal_config SET
@@ -603,6 +614,10 @@ def update_fiscal_config(payload: FiscalConfigInput, _: dict = Depends(require_m
                 prox_num_nfe = :prox_num_nfe,
                 csc_id = :csc_id,
                 csc_token = :csc_token,
+                cst_pis_padrao = :cst_pis_padrao,
+                cst_cofins_padrao = :cst_cofins_padrao,
+                cst_ipi_padrao = :cst_ipi_padrao,
+                c_enq_ipi_padrao = :c_enq_ipi_padrao,
                 aliq_ibs_uf_padrao = :aliq_ibs_uf_padrao,
                 aliq_ibs_mun_padrao = :aliq_ibs_mun_padrao,
                 aliq_cbs_padrao = :aliq_cbs_padrao,
@@ -1062,10 +1077,16 @@ def create_product(payload: ProductInput, _: dict = Depends(require_module("prod
     data["c_class_trib"] = only_digits(data["c_class_trib"])
     data["u_com"] = data["u_com"].strip().upper()
     data["u_trib"] = data["u_trib"].strip().upper()
+    if data["cst_pis"] == "07":
+        data["aliq_pis"] = 0.0
+    if data["cst_cofins"] == "07":
+        data["aliq_cofins"] = 0.0
 
     with db_session() as conn:
         cfg = conn.execute("SELECT crt FROM fiscal_config WHERE id = 1").fetchone()
         crt = cfg["crt"] if cfg else 1
+        if crt in (1, 2):
+            data["aliq_pis"] = data["aliq_cofins"] = 0.0
         validation = _apply_accounting_required_validation(
             conn, data, validate_product_fiscal(data, crt=crt)
         )
@@ -1146,6 +1167,10 @@ def update_product(product_id: int, payload: ProductInput, _: dict = Depends(req
     data["c_class_trib"] = only_digits(data["c_class_trib"])
     data["u_com"] = data["u_com"].strip().upper()
     data["u_trib"] = data["u_trib"].strip().upper()
+    if data["cst_pis"] == "07":
+        data["aliq_pis"] = 0.0
+    if data["cst_cofins"] == "07":
+        data["aliq_cofins"] = 0.0
 
     with db_session() as conn:
         existing = conn.execute("SELECT id FROM products WHERE id = ?", (product_id,)).fetchone()
@@ -1154,6 +1179,8 @@ def update_product(product_id: int, payload: ProductInput, _: dict = Depends(req
 
         cfg = conn.execute("SELECT crt FROM fiscal_config WHERE id = 1").fetchone()
         crt = cfg["crt"] if cfg else 1
+        if crt in (1, 2):
+            data["aliq_pis"] = data["aliq_cofins"] = 0.0
         validation = _apply_accounting_required_validation(
             conn, data, validate_product_fiscal(data, crt=crt)
         )

@@ -319,7 +319,23 @@ export async function renderSettings(container) {
             </div>
           </div>`}
 
-          <div class="grid-3">
+          ${[1, 2].includes(Number(cfg.crt)) ? `<div class="grid-3">
+            <div class="form-group">
+              <label>CST PIS padrão</label>
+              <select id="c-cst-pis"><option value="49" ${cfg.cst_pis_padrao !== '07' ? 'selected' : ''}>49 - Outras saídas</option><option value="07" ${cfg.cst_pis_padrao === '07' ? 'selected' : ''}>07 - Operação isenta</option></select>
+            </div>
+            <div class="form-group">
+              <label>CST COFINS padrão</label>
+              <select id="c-cst-cofins"><option value="49" ${cfg.cst_cofins_padrao !== '07' ? 'selected' : ''}>49 - Outras saídas</option><option value="07" ${cfg.cst_cofins_padrao === '07' ? 'selected' : ''}>07 - Operação isenta</option></select>
+            </div>
+            <div class="form-group">
+              <label>IPI padrão</label>
+              <select id="c-ipi"><option value="" ${cfg.cst_ipi_padrao !== '53' ? 'selected' : ''}>Sem grupo IPI</option><option value="53" ${cfg.cst_ipi_padrao === '53' ? 'selected' : ''}>CST 53 / Enquadramento 999</option></select>
+            </div>
+          </div>
+          <div class="form-hint">Para novos produtos. Revise os produtos já cadastrados; CST 07 usa alíquota zero.</div>` : ''}
+
+          ${([1, 2].includes(Number(cfg.crt)) && new Date().getFullYear() < 2027) ? '' : `<div class="grid-3">
             <div class="form-group">
               <label>Alíq. Padrão IBS Estadual (%)</label>
               <input id="c-ibs-uf" type="number" step="0.01" min="0" value="${cfg.aliq_ibs_uf_padrao}" />
@@ -332,7 +348,7 @@ export async function renderSettings(container) {
               <label>Alíq. Padrão CBS Federal (%)</label>
               <input id="c-cbs" type="number" step="0.01" min="0" value="${cfg.aliq_cbs_padrao}" />
             </div>
-          </div>
+          </div>`}
         </div>
       </form>
     `;
@@ -364,9 +380,13 @@ export async function renderSettings(container) {
             prox_num_nfe: Number(container.querySelector("#c-nnfe").value),
             csc_id: container.querySelector("#c-cscid")?.value.trim() ?? cfg.csc_id,
             csc_token: container.querySelector("#c-csctok")?.value.trim() ?? cfg.csc_token,
-            aliq_ibs_uf_padrao: Number(container.querySelector("#c-ibs-uf").value),
-            aliq_ibs_mun_padrao: Number(container.querySelector("#c-ibs-mun").value),
-            aliq_cbs_padrao: Number(container.querySelector("#c-cbs").value),
+            cst_pis_padrao: container.querySelector("#c-cst-pis")?.value ?? cfg.cst_pis_padrao,
+            cst_cofins_padrao: container.querySelector("#c-cst-cofins")?.value ?? cfg.cst_cofins_padrao,
+            cst_ipi_padrao: container.querySelector("#c-ipi")?.value ?? cfg.cst_ipi_padrao,
+            c_enq_ipi_padrao: (container.querySelector("#c-ipi")?.value ?? cfg.cst_ipi_padrao) === "53" ? "999" : "",
+            aliq_ibs_uf_padrao: Number(container.querySelector("#c-ibs-uf")?.value ?? cfg.aliq_ibs_uf_padrao),
+            aliq_ibs_mun_padrao: Number(container.querySelector("#c-ibs-mun")?.value ?? cfg.aliq_ibs_mun_padrao),
+            aliq_cbs_padrao: Number(container.querySelector("#c-cbs")?.value ?? cfg.aliq_cbs_padrao),
           }),
         });
         showToast("Configurações fiscais atualizadas!", "success");

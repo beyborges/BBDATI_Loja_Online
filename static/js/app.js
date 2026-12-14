@@ -1,14 +1,14 @@
 import { apiFetch, escapeHtml, showToast } from "./api.js?v=20261212tenant1";
 import { enhanceModals, bindGridSelection, WinMsg } from "./ui_patterns.js?v=20261212padroes3";
 import { renderLogin } from "./views/login.js?v=20261212brand1";
-import { renderDashboard } from "./views/dashboard.js?v=20261212padroes3";
-import { renderProducts } from "./views/products.js?v=20261212padroes3";
+import { renderDashboard } from "./views/dashboard.js?v=20261214simples1";
+import { renderProducts } from "./views/products.js?v=20261214simples1";
 import { renderPdv } from "./views/pdv.js?v=20261212padroes3";
 import { renderCash } from "./views/cash.js?v=20261212padroes3";
 import { renderSales } from "./views/sales.js?v=20261212padroes3";
 import { renderReports } from "./views/reports.js?v=20261212padroes3";
 import { renderAccounting } from "./views/accounting.js?v=20261212padroes3";
-import { renderSettings } from "./views/settings.js?v=20261214sefaz1";
+import { renderSettings } from "./views/settings.js?v=20261214simples1";
 import { renderControl } from "./views/control.js?v=20261212padroes3";
 
 window.WinMsg = WinMsg;

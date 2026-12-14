@@ -20,6 +20,7 @@ export async function renderDashboard(container, navigate) {
     const period = selectedPeriod || currentMonthPeriod();
     const data = await apiFetch(`/api/dashboard?start_date=${period.inicio}&end_date=${period.fim}`);
     const { empresa, kpis, previsao_tributaria: trib, graficos, alertas_estoque, ultimas_vendas } = data;
+    const ibsCbsActive = ![1, 2].includes(Number(empresa.crt)) || new Date().getFullYear() >= 2027;
 
     const maxDia = Math.max(1, ...(graficos.vendas_por_dia.map((d) => d.total) || [1]));
     const maxNcm = Math.max(1, ...(graficos.vendas_por_capitulo_ncm.map((d) => d.total) || [1]));
@@ -70,8 +71,8 @@ export async function renderDashboard(container, navigate) {
 
       <div class="card" style="margin-bottom:18px;">
         <div class="card-header">
-          <h3 class="card-title">Previsão Tributária Consolidada (Regime Atual + Reforma Tributária NT 2025.002)</h3>
-          <span class="badge badge-info">LC 214/2025 • IBS / CBS</span>
+          <h3 class="card-title">${ibsCbsActive ? 'Previsão Tributária Consolidada (Regime Atual + Reforma Tributária NT 2025.002)' : 'Tributos do Período'}</h3>
+          ${ibsCbsActive ? '<span class="badge badge-info">LC 214/2025 • IBS / CBS</span>' : ''}
         </div>
         <div class="grid-3">
           <div class="danfe-box">
@@ -79,11 +80,11 @@ export async function renderDashboard(container, navigate) {
             <div style="font-size:18px;font-weight:800;margin-top:4px;">${brl(trib.total_icms + trib.total_pis + trib.total_cofins)}</div>
             <div class="form-hint">ICMS: ${brl(trib.total_icms)} • PIS: ${brl(trib.total_pis)} • COFINS: ${brl(trib.total_cofins)}</div>
           </div>
-          <div class="danfe-box" style="background:var(--primary-soft);border-color:#c7d2fe;">
+          ${ibsCbsActive ? `<div class="danfe-box" style="background:var(--primary-soft);border-color:#c7d2fe;">
             <div class="danfe-box-label" style="color:var(--primary);">Previsão IBS + CBS (NT 2025.002)</div>
             <div style="font-size:18px;font-weight:800;margin-top:4px;color:var(--primary);">${brl(trib.total_ibs_cbs)}</div>
             <div class="form-hint">IBS (UF/Mun): ${brl(trib.total_ibs)} • CBS (Federal): ${brl(trib.total_cbs)}</div>
-          </div>
+          </div>` : ''}
           <div class="danfe-box">
             <div class="danfe-box-label">Carga Aprox. Consumidor (Lei 12.741/2012)</div>
             <div style="font-size:18px;font-weight:800;margin-top:4px;">${brl(trib.total_aprox_tributos)}</div>

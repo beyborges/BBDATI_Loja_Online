@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import random
+from datetime import date, datetime
 import re
-from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 # Clothing NCM reference catalog (Chapters 61 = Malha, 62 = Tecido Plano)
 CLOTHING_NCM_CATALOG: list[dict[str, str]] = [
@@ -156,6 +157,12 @@ def generate_valid_ean13(prefix_seed: int) -> str:
     return base + str(dv)
 
 
+def ibs_cbs_applies(crt: int, on_date: date | None = None) -> bool:
+    """Simples Nacional starts reporting IBS/CBS in fiscal documents in 2027."""
+    fiscal_date = on_date or datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+    return int(crt) not in (1, 2) or fiscal_date >= date(2027, 1, 1)
+
+
 def validate_product_fiscal(product: dict[str, Any], crt: int = 1) -> dict[str, Any]:
     """
     Validate a clothing product against SEFAZ NF-e / NFC-e rules & NT 2025.002.
@@ -271,9 +278,9 @@ def validate_product_fiscal(product: dict[str, Any], crt: int = 1) -> dict[str, 
         })
 
     # 10. Reforma Tributária NT 2025.002 (IBS / CBS / cClassTrib)
-    if len(cst_ibs_cbs) != 3 or not cst_ibs_cbs.isdigit():
+    if ibs_cbs_applies(crt) and (len(cst_ibs_cbs) != 3 or not cst_ibs_cbs.isdigit()):
         errors.append({"campo": "cst_ibs_cbs", "rejeicao": "Rejeição NT 2025.002", "mensagem": "CST IBS/CBS deve possuir 3 dígitos (ex.: 000)."})
-    if len(c_class_trib) != 6:
+    if ibs_cbs_applies(crt) and len(c_class_trib) != 6:
         errors.append({"campo": "c_class_trib", "rejeicao": "Rejeição NT 2025.002", "mensagem": "cClassTrib do IBS/CBS deve possuir 6 dígitos conforme tabela Sefaz (ex.: 000001)."})
 
     return {
@@ -393,6 +400,10 @@ def calculate_item_taxes(
     # PIS & COFINS
     aliq_pis = float(product.get("aliq_pis") or 0.0)
     aliq_cofins = float(product.get("aliq_cofins") or 0.0)
+    if int(crt) in (1, 2) or str(product.get("cst_pis") or "") == "07":
+        aliq_pis = 0.0
+    if int(crt) in (1, 2) or str(product.get("cst_cofins") or "") == "07":
+        aliq_cofins = 0.0
     valor_pis = round(valor_total * (aliq_pis / 100.0), 2)
     valor_cofins = round(valor_total * (aliq_cofins / 100.0), 2)
 
@@ -402,7 +413,7 @@ def calculate_item_taxes(
     aliq_cbs = float(product.get("aliq_cbs") or 0.0)
     cst_ibs_cbs = product.get("cst_ibs_cbs") or "000"
 
-    if cst_ibs_cbs in ("400", "410", "550"):
+    if not ibs_cbs_applies(crt) or cst_ibs_cbs in ("400", "410", "550"):
         valor_ibs = 0.0
         valor_cbs = 0.0
     else:
