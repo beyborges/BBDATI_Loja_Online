@@ -274,11 +274,18 @@ class ModaFiscalTests(unittest.TestCase):
         self.assertEqual(st_xml, 200)
         root = ET.fromstring(xml_text)
         self.assertEqual("IBSCBSTot" in xml_text, ibs_cbs_applies(1))
-        self.assertIn("<IPINT><CST>53</CST></IPINT>", xml_text)
+        self.assertNotIn("<IPI>", xml_text)
         self.assertIn("<PISNT><CST>07</CST></PISNT>", xml_text)
         self.assertIn("<COFINSNT><CST>07</CST></COFINSNT>", xml_text)
         self.assertIn("qrCode", xml_text)
         self.assertTrue(root.tag.endswith("NFe"))
+
+        from app.xml_builder import build_nfe_xml
+        nfe_xml = build_nfe_xml(
+            sale["emitente"], {**sale, "modelo": "55"},
+            sale["items"], sale["payments"], sale["chave_acesso"][35:43],
+        )
+        self.assertIn("<IPINT><CST>53</CST></IPINT>", nfe_xml)
 
         # Verify PDF generation for NFC-e 65 and seeded NF-e 55
         for target_id in (sale["id"], 3):

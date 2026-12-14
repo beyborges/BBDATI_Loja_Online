@@ -121,7 +121,9 @@ def build_nfe_xml(
                       else f"<COFINSOutr><CST>{escape(cofins_cst)}</CST><vBC>{_fmt(item['valor_total'])}</vBC><pCOFINS>{_fmt(item['aliq_cofins'], 4)}</pCOFINS><vCOFINS>{_fmt(item['valor_cofins'])}</vCOFINS></COFINSOutr>")
         ipi_cst = str(config.get("cst_ipi_padrao") or "")
         ipi_enq = str(config.get("c_enq_ipi_padrao") or "")
-        ipi_xml = f"<IPI><cEnq>{escape(ipi_enq)}</cEnq><IPINT><CST>{escape(ipi_cst)}</CST></IPINT></IPI>" if (ipi_cst, ipi_enq) == ("53", "999") else ""
+        # SEFAZ rejects IPI in NFC-e (model 65) with cStat 742. Keep the
+        # configured non-taxed IPI group for NF-e (model 55) only.
+        ipi_xml = f"<IPI><cEnq>{escape(ipi_enq)}</cEnq><IPINT><CST>{escape(ipi_cst)}</CST></IPINT></IPI>" if modelo == "55" and (ipi_cst, ipi_enq) == ("53", "999") else ""
         det_blocks.append(f"""
     <det nItem="{item['n_item']}">
       <prod>
