@@ -424,7 +424,7 @@ def build_signed_cancel_event(
     """Build and sign the 110111 cancellation event (infEvento, sequence 1)."""
     from lxml import etree
 
-    if not (len(chave) == 44 and chave.isdigit() and len(protocolo) == 15 and protocolo.isdigit()):
+    if not (len(chave) == 44 and chave.isdigit() and 15 <= len(protocolo) <= 17 and protocolo.isdigit()):
         raise ValueError("Chave de acesso ou protocolo de autorização inválido para cancelamento.")
     if not (15 <= len(justificativa) <= 255):
         raise ValueError("A justificativa deve ter entre 15 e 255 caracteres.")
@@ -433,11 +433,8 @@ def build_signed_cancel_event(
     ns = "http://www.portalfiscal.inf.br/nfe"
     ds = "http://www.w3.org/2000/09/xmldsig#"
     ref_id = f"ID110111{chave}01"
-    # Inclusive C14N must see the same SOAP namespace context before and after embedding.
-    root = etree.Element(f"{{{ns}}}evento", nsmap={
-        "nfe": ns, "soap12": "http://www.w3.org/2003/05/soap-envelope",
-        "ws": "http://www.portalfiscal.inf.br/nfe/wsdl/NFeRecepcaoEvento4",
-    }, versao="1.00")
+    # Default namespaces without prefixes avoid SEFAZ cStat 404 rejections.
+    root = etree.Element(f"{{{ns}}}evento", nsmap={None: ns}, versao="1.00")
     inf = etree.SubElement(root, f"{{{ns}}}infEvento", Id=ref_id)
     values = {
         "cOrgao": cuf, "tpAmb": str(ambiente), "CNPJ": cnpj,
@@ -453,7 +450,7 @@ def build_signed_cancel_event(
     key, cert, _ = _load_a1(pfx_path, cert_password_enc)
     canonical_inf = etree.fromstring(etree.tostring(inf))
     digest = base64.b64encode(__import__("hashlib").sha1(etree.tostring(canonical_inf, method="c14n", exclusive=False, with_comments=False)).digest()).decode("ascii")
-    signature = etree.SubElement(root, f"{{{ds}}}Signature", nsmap={"ds": ds})
+    signature = etree.SubElement(root, f"{{{ds}}}Signature", nsmap={None: ds})
     info = etree.SubElement(signature, f"{{{ds}}}SignedInfo")
     etree.SubElement(info, f"{{{ds}}}CanonicalizationMethod", Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315")
     etree.SubElement(info, f"{{{ds}}}SignatureMethod", Algorithm=f"{ds}rsa-sha1")
@@ -508,10 +505,16 @@ def transmit_cancel_event(
         raise ValueError("Endpoint de cancelamento SEFAZ não configurado para este documento.")
     url = f"{ws_base[int(ambiente)]}/NFeRecepcaoEvento4.asmx"
     soap = _compact_sefaz_message(f"""<?xml version="1.0" encoding="utf-8"?>
-<soap12:Envelope xmlns:soap12="http://www.w3.org/2003/05/soap-envelope"><soap12:Body>
-<ws:nfeDadosMsg xmlns:ws="http://www.portalfiscal.inf.br/nfe/wsdl/NFeRecepcaoEvento4">
-<nfe:envEvento versao="1.00" xmlns:nfe="http://www.portalfiscal.inf.br/nfe"><nfe:idLote>{id_lote}</nfe:idLote>{signed_event}</nfe:envEvento>
-</ws:nfeDadosMsg></soap12:Body></soap12:Envelope>""")
+<soap12:Envelope xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:soap12="http://www.w3.org/2003/05/soap-envelope">
+  <soap12:Body>
+    <nfeDadosMsg xmlns="http://www.portalfiscal.inf.br/nfe/wsdl/NFeRecepcaoEvento4">
+      <envEvento versao="1.00" xmlns="http://www.portalfiscal.inf.br/nfe">
+        <idLote>{id_lote}</idLote>
+        {signed_event}
+      </envEvento>
+    </nfeDadosMsg>
+  </soap12:Body>
+</soap12:Envelope>""")
     result = _post_event_soap(url, soap, pfx_path, cert_password_enc)
     body = result.get("body") or ""
     parsed = {"cStat": "", "xMotivo": "", "nProt": "", "dhRegEvento": "", "authorized": False, "matched_event": False}

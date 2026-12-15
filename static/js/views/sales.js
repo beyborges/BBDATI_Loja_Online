@@ -1,6 +1,6 @@
 import { apiFetch, apiUrl, brl, escapeHtml, formatChave, showToast } from "../api.js";
 import { WinMsg } from "../ui_patterns.js?v=20261212padroes3";
-import { downloadSalePdf, openFiscalDocumentModal, openWhatsAppSendModal, transmitSaleToSefaz } from "./receipt_modal.js?v=20261212padroes3";
+import { downloadSalePdf, openFiscalDocumentModal, openWhatsAppSendModal, transmitSaleToSefaz } from "./receipt_modal.js?v=20261215wa1";
 
 export async function renderSales(container) {
   container.innerHTML = `<div class="card">Carregando histórico de cupons e notas fiscais...</div>`;

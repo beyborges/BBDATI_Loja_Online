@@ -617,7 +617,36 @@ $cert = $req.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-1), [DateTimeOffset
         try:
             st_production, _ = self._req("POST", "/api/sales/emit", base, headers)
             self.assertEqual(st_production, 422)
+            from app.cert_manager import protect_cert_password
+            from app.database import reset_tenant_db_path, set_tenant_db_path
+
+            cert_file = Path(self.tmp_dir.name) / "production-preview-test.pfx"
+            cert_file.write_bytes(b"certificate-presence-check-only")
+            token = set_tenant_db_path(self.db_path)
+            try:
+                encrypted_password = protect_cert_password("TestCertificatePassword")
+            finally:
+                reset_tenant_db_path(token)
+            with sqlite3.connect(self.db_path) as conn:
+                conn.execute(
+                    """UPDATE fiscal_config SET production_numbering_confirmed = 1,
+                       csc_id = '000001', csc_token = '1234567890ABCDEF1234567890ABCDEF',
+                       cert_path = ?, cert_password_enc = ?, cert_subject = ? WHERE id = 1""",
+                    (str(cert_file), encrypted_password, f"CN=TESTE {config['cnpj']}"),
+                )
+            st_prod_sale, prod_sale = self._req("POST", "/api/sales/emit", base, headers)
+            self.assertEqual(st_prod_sale, 201, prod_sale)
+            self.assertEqual(prod_sale["ambiente"], 1)
+            st_cancel, _ = self._req(
+                "POST", f"/api/sales/{prod_sale['id']}/cancel",
+                {"justificativa": "Cancelamento da prévia em teste automatizado"}, headers,
+            )
+            self.assertEqual(st_cancel, 200)
         finally:
+            with sqlite3.connect(self.db_path) as conn:
+                conn.execute(
+                    "UPDATE fiscal_config SET cert_path = '', cert_password_enc = '', cert_subject = '' WHERE id = 1"
+                )
             self._req("PUT", "/api/fiscal/config", {**config, "ambiente": 2}, headers)
 
     def test_07b_homolog_qrcode_dpapi_and_xmldsig_signature(self):
@@ -659,7 +688,9 @@ $cert = $req.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-1), [DateTimeOffset
         pfx_path.write_bytes(serialize_key_and_certificates(b"sign-test", key, cert, None, serialization.BestAvailableEncryption(b"Cert@2026")))
 
         _, sales = self._req("GET", "/api/sales?modelo=65", headers=headers)
-        sale_id = sales[0]["id"]
+        homolog_sales = [s for s in sales if s.get("ambiente") == 2]
+        self.assertTrue(homolog_sales, "Expected at least one homologation NFC-e sale")
+        sale_id = homolog_sales[0]["id"]
         _, sale = self._req("GET", f"/api/sales/{sale_id}", headers=headers)
         _, raw_xml = self._req("GET", f"/api/sales/{sale_id}/xml", headers=headers)
         self.assertIn("https://www.homologacao.nfce.fazenda.sp.gov.br/consulta", raw_xml)
@@ -712,6 +743,14 @@ $cert = $req.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-1), [DateTimeOffset
                     .not_valid_after(now + timedelta(days=365)).sign(key, hashes.SHA256()))
             pfx_path.write_bytes(serialize_key_and_certificates(b"cancel-test", key, cert, None, serialization.BestAvailableEncryption(b"Cert@2026")))
         chave = "35261241413138000108650010000000051123456789"
+        event_17 = build_signed_cancel_event(
+            chave=chave, protocolo="13526008669452549", justificativa="Erro de emissão comprovado no teste",
+            cnpj="41413138000108", cuf="35", ambiente=1, pfx_path=str(pfx_path),
+            cert_password_enc=protect_cert_password("Cert@2026"),
+        )
+        self.assertIn("<nProt>13526008669452549</nProt>", event_17)
+        self.assertNotIn("<nfe:", event_17)
+        self.assertNotIn("<ds:", event_17)
         event = build_signed_cancel_event(
             chave=chave, protocolo="135260000123456", justificativa="Erro de emissão comprovado no teste",
             cnpj="41413138000108", cuf="35", ambiente=2, pfx_path=str(pfx_path),
@@ -741,13 +780,18 @@ $cert = $req.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-1), [DateTimeOffset
         self.assertTrue(result["authorized"])
         self.assertEqual(result["cStat"], "135")
         self.assertIn("NFeRecepcaoEvento4.asmx", post.call_args.args[0])
-        self.assertIn("<nfe:envEvento", post.call_args.args[1])
-        soap_root = etree.fromstring(post.call_args.args[1].encode())
-        soap_info = soap_root.xpath("//*[local-name()='evento']/*[local-name()='Signature']/*[local-name()='SignedInfo']")[0]
-        soap_signature = soap_root.xpath("//*[local-name()='evento']/*[local-name()='Signature']/*[local-name()='SignatureValue']")[0].text
-        cert.public_key().verify(base64.b64decode(soap_signature), etree.tostring(soap_info, method="c14n"), padding.PKCS1v15(), hashes.SHA1())
-        soap_inf = soap_root.xpath("//*[local-name()='evento']/*[local-name()='infEvento']")[0]
-        soap_digest = base64.b64encode(hashlib.sha1(etree.tostring(soap_inf, method="c14n")).digest()).decode()
+        self.assertIn("<envEvento", post.call_args.args[1])
+        self.assertNotIn("<nfe:", post.call_args.args[1])
+        self.assertNotIn("<ws:", post.call_args.args[1])
+        soap_xml = post.call_args.args[1]
+        evento_start = soap_xml.index("<evento ")
+        evento_end = soap_xml.index("</evento>") + len("</evento>")
+        detached_evento = etree.fromstring(soap_xml[evento_start:evento_end].encode())
+        soap_info = detached_evento.xpath("./*[local-name()='Signature']/*[local-name()='SignedInfo']")[0]
+        soap_signature = detached_evento.xpath("./*[local-name()='Signature']/*[local-name()='SignatureValue']")[0].text
+        cert.public_key().verify(base64.b64decode(soap_signature), etree.tostring(etree.fromstring(etree.tostring(soap_info)), method="c14n"), padding.PKCS1v15(), hashes.SHA1())
+        soap_inf = detached_evento.xpath("./*[local-name()='infEvento']")[0]
+        soap_digest = base64.b64encode(hashlib.sha1(etree.tostring(etree.fromstring(etree.tostring(soap_inf)), method="c14n")).digest()).decode()
         self.assertEqual(soap_digest, digest)
 
     def test_08_local_master_reset_revokes_existing_sessions(self):
@@ -891,6 +935,14 @@ $cert = $req.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-1), [DateTimeOffset
                     row = conn.execute("SELECT status, cancel_event_status FROM sales WHERE id = ?", (ids[1],)).fetchone()
                     self.assertEqual((row["status"], row["cancel_event_status"]), ("AUTORIZADA_HOMOLOG", "REJEITADO"))
                     self.assertEqual(conn.execute("SELECT COUNT(*) FROM cash_movements WHERE sale_id = ? AND movement_type = 'ESTORNO'", (ids[1],)).fetchone()[0], 0)
+                batch_404 = {"authorized": False, "matched_event": False, "cStat": "404", "xMotivo": "Uso de prefixo de namespace não permitido", "nProt": "", "raw_response": "<retEnvEvento/>", "endpoint": "teste"}
+                with patch.object(main, "transmit_cancel_event", return_value=batch_404):
+                    with self.assertRaises(HTTPException) as batch_error:
+                        main.cancel_sale(ids[1], payload, user)
+                self.assertEqual(batch_error.exception.status_code, 409)
+                with database.db_session() as conn:
+                    row = conn.execute("SELECT status, cancel_event_status FROM sales WHERE id = ?", (ids[1],)).fetchone()
+                    self.assertEqual((row["status"], row["cancel_event_status"]), ("AUTORIZADA_HOMOLOG", "REJEITADO"))
                 with patch.object(main, "transmit_cancel_event", side_effect=OSError("timeout")):
                     with self.assertRaises(HTTPException) as uncertain_error:
                         main.cancel_sale(ids[1], payload, user)
@@ -904,6 +956,48 @@ $cert = $req.CreateSelfSigned([DateTimeOffset]::Now.AddDays(-1), [DateTimeOffset
                 self.assertEqual(reconciled["sale"]["status"], "CANCELADA")
             expired = {"status": "AUTORIZADA_HOMOLOG", "modelo": "65", "xml_conteudo": f"<NFe><dhEmi>{(datetime.now().astimezone() - timedelta(hours=1)).isoformat(timespec='seconds')}</dhEmi></NFe>", "authorization_at": "", "created_at": issued, "cancel_event_status": ""}
             self.assertFalse(main._cancel_availability(expired)["cancel_allowed"])
+
+    def test_13_sale_error_logs_period_and_resolve(self):
+        status, login = self._req("POST", "/api/auth/login", {"username": "master", "password": "AnotherStrongMasterPassword@2026"})
+        self.assertEqual(status, 200)
+        headers = {"Authorization": f"Bearer {login['token']}"}
+        _, products = self._req("GET", "/api/products", headers=headers)
+        product = products[0]
+        variant = product["variants"][0]
+        bad_sale = {
+            "modelo": "65",
+            "dest_uf": "SP",
+            "dest_doc": "123",
+            "items": [{"product_id": product["id"], "variant_id": variant["id"], "quantidade": 1}],
+            "payments": [{"t_pag": "17", "valor": 100.0}],
+        }
+        st_err, _ = self._req("POST", "/api/sales/emit", bad_sale, headers)
+        self.assertEqual(st_err, 422)
+
+        today = date.today().isoformat()
+        st_logs, logs = self._req("GET", f"/api/fiscal/error-logs?start_date={today}&end_date={today}&status=pending", headers=headers)
+        self.assertEqual(st_logs, 200)
+        self.assertGreaterEqual(logs["pending_count"], 1)
+        matching = [row for row in logs["items"] if row["stage"] == "EMITIR_VENDA" and "11 ou 14 dígitos" in row["message"]]
+        self.assertTrue(matching, logs["items"])
+        log_id = matching[0]["id"]
+
+        st_res, resolved = self._req("POST", f"/api/fiscal/error-logs/{log_id}/resolve", {"resolved": True}, headers)
+        self.assertEqual(st_res, 200)
+        self.assertEqual(resolved["resolved"], 1)
+        self.assertTrue(resolved["resolved_by"])
+        self.assertTrue(resolved["resolved_at"])
+
+        st_done, done_logs = self._req("GET", f"/api/fiscal/error-logs?start_date={today}&end_date={today}&status=resolved", headers=headers)
+        self.assertEqual(st_done, 200)
+        self.assertTrue(any(row["id"] == log_id for row in done_logs["items"]))
+
+        st_bulk, bulk_res = self._req("POST", f"/api/fiscal/error-logs/resolve-pending?start_date={today}&end_date={today}", {}, headers)
+        self.assertEqual(st_bulk, 200)
+        self.assertIn("resolved_count", bulk_res)
+        st_after, after_logs = self._req("GET", f"/api/fiscal/error-logs?start_date={today}&end_date={today}&status=pending", headers=headers)
+        self.assertEqual(st_after, 200)
+        self.assertEqual(after_logs["pending_count"], 0)
 
 
 if __name__ == "__main__":

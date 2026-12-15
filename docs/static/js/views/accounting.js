@@ -59,7 +59,7 @@ export async function renderAccounting(container) {
             <td>${sale.modelo === "65" ? "NFC-e" : "NF-e"} ${escapeHtml(sale.serie)} / ${String(sale.numero).padStart(6, "0")}</td>
             <td>${escapeHtml(sale.dest_nome)}</td>
             <td>${Number(sale.ambiente) === 1 ? "Produção" : "Homologação"}</td>
-            <td>${sale.status === "CANCELADA" ? "Cancelado" : sale.status === "AUTORIZADA" || sale.status === "AUTORIZADA_HOMOLOG" ? "Autorizado" : "Prévia"}</td>
+            <td>${sale.status === "CANCELADA" ? "Cancelado" : sale.status === "AUTORIZADA_HOMOLOG" ? "Autorizado em homologação" : sale.status === "AUTORIZADA" ? "Autorizado em produção" : "Prévia"}</td>
             <td class="mono">${escapeHtml(sale.protocolo || "—")}</td>
             <td style="text-align:right;">${brl(sale.total)}</td>
           </tr>`).join("") : '<tr><td colspan="7" class="report-empty">Nenhum documento neste período.</td></tr>'}

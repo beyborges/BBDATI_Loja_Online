@@ -89,8 +89,9 @@ else:
                     status, result, _ = request("POST", f"/{slug}/api/activation/activate",
                                                 {"code": "TEST-ACTIVATION-CODE-2026", "password": "TenantPassword@2026"})
                     self.assertEqual((status, result.get("ok")), (200, True))
-                status, _, _ = request("GET", "/alpha/")
+                status, page_html, _ = request("GET", "/alpha/")
                 self.assertEqual(status, 200)
+                self.assertIn('href="manifest.webmanifest"', page_html)
                 status, manifest, headers = request("GET", "/alpha/manifest.webmanifest")
                 self.assertEqual(status, 200)
                 self.assertEqual(json.loads(manifest)["name"], "Alpha Ltda")

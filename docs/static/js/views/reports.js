@@ -46,7 +46,7 @@ export async function renderReports(container) {
             <div><span>Canceladas</span><strong>${data.vendas.resumo.canceladas}</strong></div>
           </div>
           <div class="table-wrap"><table><thead><tr><th>Data / Hora</th><th>Documento</th><th>Cliente</th><th>Status</th><th class="num">Valor</th></tr></thead><tbody>
-            ${sales.length ? sales.map((sale) => `<tr><td>${escapeHtml(sale.created_at)}</td><td>${sale.modelo === "65" ? "NFC-e" : "NF-e"} ${escapeHtml(sale.serie)} / ${String(sale.numero).padStart(6, "0")}</td><td>${escapeHtml(sale.dest_nome)}</td><td>${sale.status === "CANCELADA" ? "Cancelada" : sale.status.startsWith("AUTORIZADA") ? "Autorizada SEFAZ" : "Prévia"}</td><td class="num">${brl(sale.total)}</td></tr>`).join("") : '<tr class="grid-empty-row"><td colspan="5" class="report-empty">Nenhuma venda no período.</td></tr>'}
+            ${sales.length ? sales.map((sale) => `<tr><td>${escapeHtml(sale.created_at)}</td><td>${sale.modelo === "65" ? "NFC-e" : "NF-e"} ${escapeHtml(sale.serie)} / ${String(sale.numero).padStart(6, "0")}</td><td>${escapeHtml(sale.dest_nome)}</td><td>${sale.status === "CANCELADA" ? "Cancelada" : sale.status === "AUTORIZADA_HOMOLOG" ? "Autorizada em homologação" : sale.status === "AUTORIZADA" ? "Autorizada em produção" : "Prévia"}</td><td class="num">${brl(sale.total)}</td></tr>`).join("") : '<tr class="grid-empty-row"><td colspan="5" class="report-empty">Nenhuma venda no período.</td></tr>'}
           </tbody></table></div>
         ` : `
           <div class="report-summary">

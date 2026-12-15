@@ -10,11 +10,24 @@ function readFileAsBase64(file) {
   });
 }
 
+function localIsoDate(offsetDays = 0) {
+  const dt = new Date();
+  dt.setDate(dt.getDate() + offsetDays);
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, "0");
+  const d = String(dt.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
 export async function renderSettings(container) {
   container.innerHTML = `<div class="card">Carregando configurações do emitente...</div>`;
 
   let cfg = null;
   let catalogs = null;
+  let logStart = localIsoDate(-6);
+  let logEnd = localIsoDate(0);
+  let logStatus = "all";
+  let logsData = { items: [], total_count: 0, pending_count: 0 };
 
   async function loadData() {
     const [c, cat] = await Promise.all([
@@ -197,6 +210,197 @@ export async function renderSettings(container) {
     });
   }
 
+  async function loadSaleErrorLogs() {
+    if (window.__MODAFISCAL_DEMO__) return;
+    const qs = new URLSearchParams({
+      start_date: logStart,
+      end_date: logEnd,
+      status: logStatus,
+    });
+    logsData = await apiFetch(`/api/fiscal/error-logs?${qs.toString()}`);
+  }
+
+  function renderSaleErrorLogsSection() {
+    const box = container.querySelector("#sale-logs-box");
+    if (!box) return;
+    if (window.__MODAFISCAL_DEMO__) {
+      box.innerHTML = "";
+      return;
+    }
+
+    const items = logsData.items || [];
+    const pendingCount = Number(logsData.pending_count || 0);
+
+    box.innerHTML = `
+      <div class="card" style="margin-top:18px;">
+        <div class="card-header" style="flex-wrap:wrap;gap:10px;">
+          <div>
+            <h3 class="card-title">Logs de Erros Durante a Venda</h3>
+            <div class="form-hint">Registra automaticamente falhas de emissão no PDV, transmissão SEFAZ e cancelamento.</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="badge ${pendingCount > 0 ? "badge-danger" : "badge-success"}">
+              ${pendingCount > 0 ? `${pendingCount} pendente(s) no período` : "Sem pendências no período"}
+            </span>
+            ${
+              pendingCount > 0
+                ? `<button type="button" id="log-resolve-all-btn" class="btn btn-outline btn-sm">Marcar pendentes como resolvidos</button>`
+                : ""
+            }
+          </div>
+        </div>
+
+        <div class="grid-3" style="align-items:end;margin-bottom:14px;">
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="log-start">De</label>
+            <input id="log-start" type="date" value="${escapeHtml(logStart)}" />
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="log-end">Até</label>
+            <input id="log-end" type="date" value="${escapeHtml(logEnd)}" />
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="log-status">Status</label>
+            <div style="display:flex;gap:6px;">
+              <select id="log-status">
+                <option value="all" ${logStatus === "all" ? "selected" : ""}>Todos</option>
+                <option value="pending" ${logStatus === "pending" ? "selected" : ""}>Somente Pendentes</option>
+                <option value="resolved" ${logStatus === "resolved" ? "selected" : ""}>Resolvidos</option>
+              </select>
+              <button type="button" id="log-search-btn" class="btn btn-primary btn-sm" style="white-space:nowrap;">Buscar</button>
+              <button type="button" id="log-today-btn" class="btn btn-outline btn-sm" style="white-space:nowrap;">Hoje</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Data / Hora</th>
+                <th>Etapa / Código</th>
+                <th>Cupom</th>
+                <th>Descrição do Erro</th>
+                <th>Status</th>
+                <th>Ação</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${
+                items.length
+                  ? items
+                      .map((item) => {
+                        const isResolved = Boolean(item.resolved);
+                        const cupomLabel = item.sale_numero
+                          ? `${item.sale_modelo === "55" ? "NF-e" : "NFC-e"} #${String(item.sale_numero).padStart(6, "0")}`
+                          : item.sale_id
+                          ? `Venda ID ${item.sale_id}`
+                          : "-";
+                        const ambLabel = Number(item.ambiente) === 1 ? "Prod" : Number(item.ambiente) === 2 ? "Homolog" : "-";
+                        return `
+                          <tr>
+                            <td class="mono" style="font-size:12px;white-space:nowrap;">
+                              ${escapeHtml(item.created_at || "-")}
+                              ${item.user_name ? `<div class="form-hint">${escapeHtml(item.user_name)}</div>` : ""}
+                            </td>
+                            <td style="font-size:12px;">
+                              <strong>${escapeHtml(item.stage || "-")}</strong>
+                              <div class="mono form-hint">${escapeHtml(item.error_code || `HTTP ${item.http_status}`)} • HTTP ${item.http_status}</div>
+                            </td>
+                            <td style="font-size:12px;white-space:nowrap;">
+                              ${escapeHtml(cupomLabel)}
+                              <div class="form-hint">${escapeHtml(ambLabel)}</div>
+                            </td>
+                            <td style="font-size:12.5px;max-width:360px;">
+                              <div>${escapeHtml(item.message)}</div>
+                              ${
+                                item.details
+                                  ? `<details style="margin-top:4px;"><summary class="form-hint" style="cursor:pointer;">Detalhes técnicos</summary><pre class="mono" style="white-space:pre-wrap;font-size:11px;margin:4px 0 0;background:var(--surface-alt);padding:6px;border-radius:6px;max-height:140px;overflow:auto;">${escapeHtml(item.details)}</pre></details>`
+                                  : ""
+                              }
+                            </td>
+                            <td>
+                              ${
+                                isResolved
+                                  ? `<span class="badge badge-success">Resolvido</span><div class="form-hint">${escapeHtml(item.resolved_by || "")} ${escapeHtml(item.resolved_at || "")}</div>`
+                                  : `<span class="badge badge-danger">Pendente</span>`
+                              }
+                            </td>
+                            <td>
+                              <button type="button" class="btn btn-outline btn-sm log-toggle-btn" data-id="${item.id}" data-resolved="${isResolved ? "1" : "0"}">
+                                ${isResolved ? "Reabrir" : "Marcar como resolvido"}
+                              </button>
+                            </td>
+                          </tr>`;
+                      })
+                      .join("")
+                  : `<tr class="grid-empty-row"><td colspan="6">Nenhum erro registrado no período selecionado.</td></tr>`
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    const refreshLogs = async () => {
+      try {
+        await loadSaleErrorLogs();
+        renderSaleErrorLogsSection();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    };
+
+    box.querySelector("#log-search-btn")?.addEventListener("click", async () => {
+      logStart = box.querySelector("#log-start").value || logStart;
+      logEnd = box.querySelector("#log-end").value || logEnd;
+      logStatus = box.querySelector("#log-status").value || "all";
+      await refreshLogs();
+    });
+
+    box.querySelector("#log-today-btn")?.addEventListener("click", async () => {
+      const today = localIsoDate(0);
+      logStart = today;
+      logEnd = today;
+      logStatus = box.querySelector("#log-status").value || "all";
+      await refreshLogs();
+    });
+
+    box.querySelector("#log-status")?.addEventListener("change", async (e) => {
+      logStart = box.querySelector("#log-start").value || logStart;
+      logEnd = box.querySelector("#log-end").value || logEnd;
+      logStatus = e.target.value || "all";
+      await refreshLogs();
+    });
+
+    box.querySelector("#log-resolve-all-btn")?.addEventListener("click", async () => {
+      try {
+        const qs = new URLSearchParams({ start_date: logStart, end_date: logEnd });
+        const res = await apiFetch(`/api/fiscal/error-logs/resolve-pending?${qs.toString()}`, { method: "POST" });
+        showToast(`${res.resolved_count || 0} log(s) marcado(s) como resolvido(s).`, "success");
+        await refreshLogs();
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    box.querySelectorAll(".log-toggle-btn").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        const currentlyResolved = btn.dataset.resolved === "1";
+        try {
+          await apiFetch(`/api/fiscal/error-logs/${btn.dataset.id}/resolve`, {
+            method: "POST",
+            body: JSON.stringify({ resolved: !currentlyResolved }),
+          });
+          showToast(currentlyResolved ? "Log reaberto." : "Erro marcado como resolvido.", "success");
+          await refreshLogs();
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      })
+    );
+  }
+
   function draw() {
     container.innerHTML = `
       <div id="cert-card-box"></div>
@@ -356,6 +560,8 @@ export async function renderSettings(container) {
           </div>`}
         </div>
       </form>
+
+      <div id="sale-logs-box"></div>
     `;
 
     for (const selector of ["#c-amb", "#c-snfce", "#c-nnfce"]) {
@@ -409,6 +615,8 @@ export async function renderSettings(container) {
     });
 
     renderCertSection();
+    renderSaleErrorLogsSection();
+    loadSaleErrorLogs().then(() => renderSaleErrorLogsSection()).catch(() => {});
   }
 
   try {

@@ -7,6 +7,7 @@ import csv
 import io
 import json
 import os
+import traceback
 import zipfile
 import xml.etree.ElementTree as ET
 from contextlib import asynccontextmanager
@@ -15,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request, Response, status
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -184,7 +185,18 @@ def serve_index():
     index_file = STATIC_DIR / "index.html"
     if not index_file.exists():
         return {"status": "ok", "message": "ModaFiscal API running"}
-    return FileResponse(str(index_file))
+    if os.environ.get("LOJA_MULTI_TENANT") == "1":
+        html = index_file.read_text(encoding="utf-8").replace(
+            'href="static/manifest.json"', 'href="manifest.webmanifest"', 1
+        )
+        return HTMLResponse(
+            content=html,
+            headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+        )
+    return FileResponse(
+        str(index_file),
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+    )
 
 
 @app.get("/sw.js")
@@ -204,8 +216,10 @@ def tenant_manifest(request: Request):
         "start_url": "./", "scope": "./", "display": "standalone",
         "background_color": "#fff9f0", "theme_color": "#ff9800", "lang": "pt-BR",
         "icons": [
-            {"src": "static/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
-            {"src": "static/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"},
+            {"src": "static/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+            {"src": "static/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable"},
+            {"src": "static/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+            {"src": "static/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
         ],
     }, media_type="application/manifest+json", headers={"Cache-Control": "no-store"})
 
@@ -705,6 +719,87 @@ def update_fiscal_config(payload: FiscalConfigInput, _: dict = Depends(require_m
         )
         row = conn.execute("SELECT * FROM fiscal_config WHERE id = 1").fetchone()
         return _safe_fiscal_config(row, include_csc=True)
+
+
+@app.get("/api/fiscal/error-logs")
+def list_sale_error_logs(
+    start_date: str = Query(""),
+    end_date: str = Query(""),
+    status_filter: str = Query("all", alias="status"),
+    limit: int = Query(100, ge=1, le=500),
+    _: dict = Depends(require_module("settings")),
+):
+    start_date, end_date = _report_period(start_date, end_date)
+    if status_filter not in ("all", "pending", "resolved"):
+        raise HTTPException(status_code=422, detail="Filtro de status inválido.")
+    clauses = ["substr(created_at, 1, 10) BETWEEN ? AND ?"]
+    params: list[Any] = [start_date, end_date]
+    if status_filter == "pending":
+        clauses.append("resolved = 0")
+    elif status_filter == "resolved":
+        clauses.append("resolved = 1")
+    where = " AND ".join(clauses)
+    with db_session() as conn:
+        counts = conn.execute(
+            """SELECT COUNT(*) AS total_count,
+                      COALESCE(SUM(CASE WHEN resolved = 0 THEN 1 ELSE 0 END), 0) AS pending_count
+               FROM sale_error_logs WHERE substr(created_at, 1, 10) BETWEEN ? AND ?""",
+            (start_date, end_date),
+        ).fetchone()
+        rows = conn.execute(
+            f"SELECT * FROM sale_error_logs WHERE {where} ORDER BY id DESC LIMIT ?",
+            (*params, limit),
+        ).fetchall()
+    return {
+        "start_date": start_date,
+        "end_date": end_date,
+        "total_count": int(counts["total_count"] or 0),
+        "pending_count": int(counts["pending_count"] or 0),
+        "items": [dict(r) for r in rows],
+    }
+
+
+@app.post("/api/fiscal/error-logs/{log_id}/resolve")
+def resolve_sale_error_log(
+    log_id: int,
+    payload: dict = Body(default={}),
+    user: dict = Depends(require_module("settings")),
+):
+    resolved = bool(payload.get("resolved", True))
+    with db_session() as conn:
+        row = conn.execute("SELECT * FROM sale_error_logs WHERE id = ?", (log_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Registro de log não encontrado.")
+        if resolved:
+            conn.execute(
+                "UPDATE sale_error_logs SET resolved = 1, resolved_at = datetime('now', 'localtime'), resolved_by = ? WHERE id = ?",
+                (user.get("full_name") or user.get("username") or "", log_id),
+            )
+        else:
+            conn.execute(
+                "UPDATE sale_error_logs SET resolved = 0, resolved_at = '', resolved_by = '' WHERE id = ?",
+                (log_id,),
+            )
+        updated = conn.execute("SELECT * FROM sale_error_logs WHERE id = ?", (log_id,)).fetchone()
+    return dict(updated)
+
+
+@app.post("/api/fiscal/error-logs/resolve-pending")
+def resolve_pending_sale_error_logs(
+    start_date: str = Query(""),
+    end_date: str = Query(""),
+    user: dict = Depends(require_module("settings")),
+):
+    start_date, end_date = _report_period(start_date, end_date)
+    actor = user.get("full_name") or user.get("username") or ""
+    with db_session() as conn:
+        cur = conn.execute(
+            """UPDATE sale_error_logs
+               SET resolved = 1, resolved_at = datetime('now', 'localtime'), resolved_by = ?
+               WHERE resolved = 0 AND substr(created_at, 1, 10) BETWEEN ? AND ?""",
+            (actor, start_date, end_date),
+        )
+    return {"resolved_count": cur.rowcount, "start_date": start_date, "end_date": end_date}
 
 
 # ── Master Dashboard ───────────────────────────────────────────────────────────
@@ -1584,8 +1679,105 @@ def preview_sale(payload: SalePreviewRequest, _: dict = Depends(require_module("
         }
 
 
+def _record_sale_error(
+    *,
+    stage: str,
+    message: str,
+    http_status: int = 500,
+    error_code: str = "",
+    details: str = "",
+    sale_id: int | None = None,
+    sale_numero: int | None = None,
+    sale_modelo: str = "",
+    ambiente: int | None = None,
+    user: dict | None = None,
+) -> None:
+    """Persist any sale/SEFAZ error outside the failed transaction so operators can audit and resolve it."""
+    try:
+        with db_session() as log_conn:
+            if sale_id is not None and (sale_numero is None or ambiente is None or not sale_modelo):
+                s_row = log_conn.execute(
+                    "SELECT numero, modelo, ambiente FROM sales WHERE id = ?", (sale_id,)
+                ).fetchone()
+                if s_row:
+                    sale_numero = sale_numero if sale_numero is not None else s_row["numero"]
+                    sale_modelo = sale_modelo or str(s_row["modelo"] or "")
+                    ambiente = ambiente if ambiente is not None else s_row["ambiente"]
+            if ambiente is None:
+                cfg_row = log_conn.execute("SELECT ambiente FROM fiscal_config WHERE id = 1").fetchone()
+                if cfg_row:
+                    ambiente = cfg_row["ambiente"]
+            log_conn.execute(
+                """INSERT INTO sale_error_logs (
+                       stage, http_status, error_code, message, details,
+                       sale_id, sale_numero, sale_modelo, ambiente,
+                       user_id, user_name
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    stage,
+                    int(http_status),
+                    str(error_code or "")[:80],
+                    str(message or "Erro não especificado")[:1000],
+                    str(details or "")[:4000],
+                    sale_id,
+                    sale_numero,
+                    str(sale_modelo or ""),
+                    ambiente,
+                    user.get("id") if user else None,
+                    (user.get("full_name") or user.get("username") or "") if user else "",
+                ),
+            )
+    except Exception:
+        pass
+
+
+def _run_logged_sale_action(
+    stage: str,
+    action,
+    *,
+    sale_id: int | None = None,
+    sale_modelo: str = "",
+    user: dict | None = None,
+):
+    """Run a sale/SEFAZ action and persist HTTPException or unexpected failures in sale_error_logs."""
+    try:
+        return action()
+    except HTTPException as exc:
+        _record_sale_error(
+            stage=stage,
+            http_status=exc.status_code,
+            error_code=f"HTTP_{exc.status_code}",
+            message=str(exc.detail),
+            sale_id=sale_id,
+            sale_modelo=sale_modelo,
+            user=user,
+        )
+        raise
+    except Exception as exc:
+        _record_sale_error(
+            stage=stage,
+            http_status=500,
+            error_code=type(exc).__name__,
+            message=str(exc) or type(exc).__name__,
+            details=traceback.format_exc()[-2000:],
+            sale_id=sale_id,
+            sale_modelo=sale_modelo,
+            user=user,
+        )
+        raise
+
+
 @app.post("/api/sales/emit", status_code=status.HTTP_201_CREATED)
 def emit_sale(payload: SaleEmitRequest, user: dict = Depends(require_module("pdv"))):
+    return _run_logged_sale_action(
+        "EMITIR_VENDA",
+        lambda: _emit_sale_impl(payload, user),
+        sale_modelo=payload.modelo,
+        user=user,
+    )
+
+
+def _emit_sale_impl(payload: SaleEmitRequest, user: dict):
     if payload.emitir_como != "PREVISAO_EMITIDA":
         raise HTTPException(status_code=422, detail="O sistema gera somente previsão fiscal, sem autorização da SEFAZ.")
     dest_doc_digits = only_digits(payload.dest_doc)
@@ -1611,10 +1803,13 @@ def emit_sale(payload: SaleEmitRequest, user: dict = Depends(require_module("pdv
                 raise HTTPException(status_code=422, detail="Confirme a série e o próximo número da NFC-e de produção em Emitente & Regime antes de vender.")
             if not str(cfg["csc_id"] or "").isdigit() or not str(cfg["csc_token"] or "").strip() or cfg["csc_token"] == "MODA-FISCAL-SP-2026-CSC":
                 raise HTTPException(status_code=422, detail="Configure o ID numérico e o Código CSC de produção nos campos corretos em Emitente & Regime.")
-            cert_path = str(cfg["cert_path"] or "")
-            if not cert_path or not Path(cert_path).is_file() or not unprotect_cert_password(str(cfg["cert_password_enc"] or "")):
+            cert = conn.execute(
+                "SELECT cert_path, cert_password_enc, cert_subject FROM fiscal_config WHERE id = 1"
+            ).fetchone()
+            cert_path = str(cert["cert_path"] or "")
+            if not cert_path or not Path(cert_path).is_file() or not unprotect_cert_password(str(cert["cert_password_enc"] or "")):
                 raise HTTPException(status_code=422, detail="Certificado A1 ou senha indisponível neste servidor para a emissão em produção.")
-            if only_digits(str(cfg["cnpj"])) not in only_digits(str(cfg["cert_subject"] or "")):
+            if only_digits(str(cfg["cnpj"])) not in only_digits(str(cert["cert_subject"] or "")):
                 raise HTTPException(status_code=422, detail="O CNPJ do certificado A1 não corresponde ao emitente configurado.")
         total = calc["total"]
 
@@ -1918,8 +2113,17 @@ def download_sale_pdf(sale_id: int, _: dict = Depends(require_module("sales", "p
 def transmit_sale_to_sefaz(
     sale_id: int,
     payload: dict = Body(default={}),
-    _: dict = Depends(require_module("sales", "pdv")),
+    user: dict = Depends(require_module("sales", "pdv")),
 ):
+    return _run_logged_sale_action(
+        "TRANSMITIR_SEFAZ",
+        lambda: _transmit_sale_to_sefaz_impl(sale_id, payload, user),
+        sale_id=sale_id,
+        user=user,
+    )
+
+
+def _transmit_sale_to_sefaz_impl(sale_id: int, payload: dict, user: dict):
     cert_password = str(payload.get("cert_password") or "")
     with db_session() as conn:
         sale_row = conn.execute("SELECT * FROM sales WHERE id = ?", (sale_id,)).fetchone()
@@ -2055,6 +2259,18 @@ def transmit_sale_to_sefaz(
                 "UPDATE sales SET chave_acesso = ?, qrcode_url = ?, xml_conteudo = ? WHERE id = ?",
                 (chave, qr_url, signed_xml, sale_id),
             )
+            _record_sale_error(
+                stage="TRANSMITIR_SEFAZ",
+                http_status=int(sefaz_res.get("http_status") or 200),
+                error_code=f"cStat {c_stat or '-'}",
+                message=sefaz_res.get("xMotivo") or "Documento rejeitado pela SEFAZ.",
+                details=f"Endpoint: {sefaz_res.get('endpoint') or ''}",
+                sale_id=sale_id,
+                sale_numero=int(sale["numero"]),
+                sale_modelo=str(sale["modelo"]),
+                ambiente=int(cfg["ambiente"]),
+                user=user,
+            )
 
         return {
             "authorized": authorized,
@@ -2070,6 +2286,15 @@ def transmit_sale_to_sefaz(
 
 @app.post("/api/sales/{sale_id}/cancel")
 def cancel_sale(sale_id: int, payload: CancelSaleRequest, user: dict = Depends(require_module("sales"))):
+    return _run_logged_sale_action(
+        "CANCELAR_VENDA",
+        lambda: _cancel_sale_impl(sale_id, payload, user),
+        sale_id=sale_id,
+        user=user,
+    )
+
+
+def _cancel_sale_impl(sale_id: int, payload: CancelSaleRequest, user: dict):
     justification = payload.justificativa.strip()
     if not 15 <= len(justification) <= 255:
         raise HTTPException(status_code=422, detail="A justificativa deve ter entre 15 e 255 caracteres.")
@@ -2130,7 +2355,8 @@ def cancel_sale(sale_id: int, payload: CancelSaleRequest, user: dict = Depends(r
             )
             _apply_local_cancellation(conn, current, justification, user)
             return _get_sale_detail_dict(conn, sale_id)
-        next_status = "REJEITADO" if result["matched_event"] else "PENDENTE"
+        batch_rejected = bool(result["cStat"]) and result["cStat"] not in ("105", "128")
+        next_status = "REJEITADO" if (result["matched_event"] or batch_rejected) else "PENDENTE"
         conn.execute(
             "UPDATE sales SET cancel_event_status = ?, cancel_response_xml = ? WHERE id = ?",
             (next_status, result["raw_response"], sale_id),
@@ -2143,6 +2369,15 @@ def cancel_sale(sale_id: int, payload: CancelSaleRequest, user: dict = Depends(r
 
 @app.post("/api/sales/{sale_id}/cancel/check")
 def check_cancel_result(sale_id: int, user: dict = Depends(require_module("sales"))):
+    return _run_logged_sale_action(
+        "VERIFICAR_CANCELAMENTO",
+        lambda: _check_cancel_result_impl(sale_id, user),
+        sale_id=sale_id,
+        user=user,
+    )
+
+
+def _check_cancel_result_impl(sale_id: int, user: dict):
     with db_session() as conn:
         sale = conn.execute("SELECT * FROM sales WHERE id = ?", (sale_id,)).fetchone()
         if not sale:

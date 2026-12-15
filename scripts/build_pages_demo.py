@@ -25,7 +25,7 @@ def main() -> None:
         init_db()
         seed_database()
         products = api.list_products(search="", only_active=False, _=None)
-        sales = api.list_sales(modelo="", status_filter="", today_only=False, _=None)
+        sales = api.list_sales(modelo="", status_filter="", today_only=False, start_date="", end_date="", _=None)
         seed = {
             "catalogs": api.get_fiscal_catalogs(None),
             "config": api.get_fiscal_config({"permissions": ["settings"]}),

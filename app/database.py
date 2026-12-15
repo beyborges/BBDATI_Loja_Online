@@ -305,6 +305,27 @@ CREATE TABLE IF NOT EXISTS cash_movements (
     FOREIGN KEY (sale_id) REFERENCES sales(id) ON DELETE SET NULL,
     FOREIGN KEY (user_id) REFERENCES users(id)
 );
+
+CREATE TABLE IF NOT EXISTS sale_error_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    stage TEXT NOT NULL,
+    http_status INTEGER NOT NULL DEFAULT 500,
+    error_code TEXT DEFAULT '',
+    message TEXT NOT NULL,
+    details TEXT DEFAULT '',
+    sale_id INTEGER,
+    sale_numero INTEGER,
+    sale_modelo TEXT DEFAULT '',
+    ambiente INTEGER,
+    user_id INTEGER,
+    user_name TEXT DEFAULT '',
+    resolved INTEGER NOT NULL DEFAULT 0,
+    resolved_at TEXT DEFAULT '',
+    resolved_by TEXT DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_sale_error_logs_created ON sale_error_logs(created_at DESC);
 """
 
 

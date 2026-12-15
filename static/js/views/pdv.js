@@ -1,5 +1,5 @@
 import { apiFetch, brl, escapeHtml, matchesProductQuery, showToast } from "../api.js";
-import { openFiscalDocumentModal, openWhatsAppSendModal, transmitSaleToSefaz } from "./receipt_modal.js?v=20261212padroes3";
+import { openFiscalDocumentModal, openWhatsAppSendModal, transmitSaleToSefaz } from "./receipt_modal.js?v=20261215wa1";
 import { openCashRegisterModal } from "./cash.js?v=20261212padroes3";
 
 const PAYMENT_OPTIONS = [
@@ -8,6 +8,66 @@ const PAYMENT_OPTIONS = [
   { code: "04", label: "Débito", desc: "Cartão de Débito" },
   { code: "01", label: "Dinheiro", desc: "Com cálculo de troco" },
 ];
+
+function formatCpfCnpj(raw) {
+  const d = String(raw || "").replace(/\D/g, "").slice(0, 14);
+  if (d.length <= 11) {
+    return d
+      .replace(/(\d{3})(\d)/, "$1.$2")
+      .replace(/(\d{3})(\d)/, "$1.$2")
+      .replace(/(\d{3})(\d{1,2})$/, "$1-$2");
+  }
+  return d
+    .replace(/^(\d{2})(\d)/, "$1.$2")
+    .replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3")
+    .replace(/\.(\d{3})(\d)/, ".$1/$2")
+    .replace(/(\d{4})(\d{1,2})$/, "$1-$2");
+}
+
+function isValidCpfCnpj(digits) {
+  if (!/^\d+$/.test(digits) || /^(\d)\1+$/.test(digits)) return false;
+  if (digits.length === 11) {
+    const calc = (len) => {
+      let sum = 0;
+      for (let i = 0; i < len; i += 1) sum += Number(digits[i]) * (len + 1 - i);
+      const mod = (sum * 10) % 11;
+      return mod === 10 ? 0 : mod;
+    };
+    return calc(9) === Number(digits[9]) && calc(10) === Number(digits[10]);
+  }
+  if (digits.length === 14) {
+    const calc = (len, weights) => {
+      let sum = 0;
+      for (let i = 0; i < len; i += 1) sum += Number(digits[i]) * weights[i];
+      const rem = sum % 11;
+      return rem < 2 ? 0 : 11 - rem;
+    };
+    return (
+      calc(12, [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]) === Number(digits[12]) &&
+      calc(13, [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]) === Number(digits[13])
+    );
+  }
+  return false;
+}
+
+function cpfHintState(digits) {
+  if (!digits) {
+    return {
+      text: "Opcional — se ficar em branco, emite como Consumidor Não Identificado.",
+      color: "var(--text-muted)",
+    };
+  }
+  if (isValidCpfCnpj(digits)) {
+    return {
+      text: digits.length === 11 ? "CPF válido — será impresso na NFC-e." : "CNPJ válido — será impresso na NFC-e.",
+      color: "var(--emerald)",
+    };
+  }
+  return {
+    text: "Informe 11 dígitos (CPF) ou 14 dígitos (CNPJ) válidos.",
+    color: "var(--danger)",
+  };
+}
 
 export async function renderPdv(container) {
   container.innerHTML = `<div class="card">Carregando PDV...</div>`;
@@ -241,9 +301,22 @@ export async function renderPdv(container) {
                   : ""
               }
 
-              <div class="form-group" style="margin-top:10px;margin-bottom:0;">
-                <label for="pay-cpf">CPF na Nota (opcional)</label>
-                <input id="pay-cpf" class="mono" type="text" value="${escapeHtml(cpfNota)}" placeholder="Somente números, se o cliente solicitar" />
+              <div class="form-group" style="margin-top:14px;margin-bottom:0;background:var(--amber-soft);border:2px solid var(--primary);border-radius:10px;padding:12px 14px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+                  <label for="pay-cpf" style="margin:0;font-size:14px;font-weight:800;color:var(--text);">
+                    CPF / CNPJ na Nota Fiscal
+                  </label>
+                  <span style="background:var(--primary);color:#fff;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:0.03em;text-transform:uppercase;">
+                    Perguntar ao cliente
+                  </span>
+                </div>
+                <input id="pay-cpf" class="mono" type="text" inputmode="numeric" maxlength="18"
+                  value="${escapeHtml(formatCpfCnpj(cpfNota))}"
+                  placeholder="000.000.000-00 (opcional, se o cliente solicitar)"
+                  style="font-size:16px;font-weight:700;letter-spacing:0.04em;background:#fff;border:2px solid var(--border-strong);padding:10px 12px;" />
+                <div id="pay-cpf-hint" class="form-hint" style="margin-top:6px;font-weight:600;color:${cpfHintState(cpfNota.replace(/\D/g, "")).color};">
+                  ${escapeHtml(cpfHintState(cpfNota.replace(/\D/g, "")).text)}
+                </div>
               </div>
             </div>
             <div class="modal-foot">
@@ -278,12 +351,25 @@ export async function renderPdv(container) {
         if (trocoEl) trocoEl.textContent = brl(t);
       });
 
-      modalRoot.querySelector("#pay-cpf").addEventListener("input", (e) => {
-        cpfNota = e.target.value;
+      const cpfInput = modalRoot.querySelector("#pay-cpf");
+      const cpfHintEl = modalRoot.querySelector("#pay-cpf-hint");
+      cpfInput.addEventListener("input", (e) => {
+        const digits = String(e.target.value || "").replace(/\D/g, "").slice(0, 14);
+        cpfNota = digits;
+        e.target.value = formatCpfCnpj(digits);
+        const st = cpfHintState(digits);
+        cpfHintEl.textContent = st.text;
+        cpfHintEl.style.color = st.color;
       });
 
       modalRoot.querySelector("#pay-confirm").addEventListener("click", async () => {
         const confirmBtn = modalRoot.querySelector("#pay-confirm");
+        const cpfDigits = cpfNota.replace(/\D/g, "");
+        if (cpfDigits && !isValidCpfCnpj(cpfDigits)) {
+          showToast("CPF/CNPJ inválido. Corrija ou deixe em branco para consumidor não identificado.", "error");
+          cpfInput.focus();
+          return;
+        }
         if (selectedPay === "01" && Number(valorRecebido) + 0.001 < total) {
           showToast("Valor recebido em dinheiro é menor que o total da compra.", "error");
           return;
@@ -296,8 +382,8 @@ export async function renderPdv(container) {
             body: JSON.stringify({
               modelo: "65",
               dest_uf: config?.uf || "SP",
-              dest_nome: cpfNota.trim() ? "CONSUMIDOR IDENTIFICADO" : "CONSUMIDOR NÃO IDENTIFICADO",
-              dest_doc: cpfNota.trim(),
+              dest_nome: cpfDigits ? "CONSUMIDOR IDENTIFICADO" : "CONSUMIDOR NÃO IDENTIFICADO",
+              dest_doc: cpfDigits,
               desconto_global: 0,
               items: cart.map((c) => ({
                 product_id: c.product.id,

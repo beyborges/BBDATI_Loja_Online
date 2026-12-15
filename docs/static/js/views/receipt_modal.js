@@ -94,6 +94,8 @@ export async function openWhatsAppSendModal(saleId, fiscalNotice = null) {
   const docLabel = window.__MODAFISCAL_DEMO__ ? "prévia do cupom" : String(sale.modelo) === "65" ? "NFC-e 65" : "NF-e 55";
   const defaultMsg = buildWhatsAppMessage(sale);
   const canSharePdf = Boolean(navigator.share && navigator.canShare?.({ files: [new File(["pdf"], "cupom.pdf", { type: "application/pdf" })] }));
+  const isMobileDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "") || (navigator.maxTouchPoints > 1 && window.innerWidth <= 900);
+  const defaultChannel = canSharePdf && isMobileDevice ? "app" : "web";
 
   modalRoot.innerHTML = `
     <div class="modal-backdrop whatsapp-modal-backdrop" id="wa-modal-backdrop">
@@ -109,20 +111,20 @@ export async function openWhatsAppSendModal(saleId, fiscalNotice = null) {
             ${fiscalNotice ? `<div class="alert ${fiscalNotice.authorized ? "alert-success" : "alert-warn"}" role="status"><strong>${fiscalNotice.authorized ? "Autorizada pela SEFAZ" : "Venda salva como prévia, sem autorização SEFAZ"}</strong><br>${escapeHtml(fiscalNotice.message)}</div>` : ""}
             <div class="alert alert-info">
               ${window.__MODAFISCAL_DEMO__ ? "Esta é uma prévia de demonstração sem valor fiscal. " : ""}
-              Gere o PDF e escolha o WhatsApp no compartilhamento do celular. No computador, baixe o PDF e anexe-o à conversa aberta pelo sistema.
+              Informe o celular do cliente para abrir a conversa no WhatsApp com o comprovante, ou escolha compartilhar o PDF no celular.
             </div>
 
             <div class="grid-2">
-              <div class="form-group" id="wa-phone-group" style="${canSharePdf ? "display:none;" : ""}">
-                <label for="wa-phone">Número do WhatsApp ${canSharePdf ? "(para abrir conversa pelo número)" : "(com DDD) *"}</label>
-                <input id="wa-phone" class="mono" type="text" placeholder="(11) 99999-8888" autocomplete="tel" ${canSharePdf ? "" : "required"} />
-                <div class="form-hint">No compartilhamento do celular, escolha o contato no WhatsApp.</div>
+              <div class="form-group" id="wa-phone-group" style="${defaultChannel === "app" ? "display:none;" : ""}">
+                <label for="wa-phone">Número do WhatsApp (com DDD) *</label>
+                <input id="wa-phone" class="mono" type="text" inputmode="numeric" placeholder="(11) 99999-8888" autocomplete="tel" ${defaultChannel === "web" ? "required" : ""} />
+                <div class="form-hint">Celular do consumidor com DDD para enviar pelo WhatsApp.</div>
               </div>
               <div class="form-group">
                 <label for="wa-channel">Canal de Envio</label>
                 <select id="wa-channel">
-                  ${canSharePdf ? '<option value="app" selected>Compartilhar PDF no celular</option>' : ""}
-                  <option value="web">Abrir conversa pelo número</option>
+                  <option value="web" ${defaultChannel === "web" ? "selected" : ""}>Abrir conversa pelo número</option>
+                  ${canSharePdf ? `<option value="app" ${defaultChannel === "app" ? "selected" : ""}>Compartilhar PDF no celular</option>` : ""}
                 </select>
                 <div class="form-hint">O envio é concluído no WhatsApp pelo usuário.</div>
               </div>
@@ -138,7 +140,7 @@ export async function openWhatsAppSendModal(saleId, fiscalNotice = null) {
           <div class="modal-foot">
             <button type="button" class="btn btn-outline" id="wa-cancel">Cancelar</button>
             <button type="button" class="btn btn-outline" id="wa-print">Imprimir</button>
-            <button type="submit" class="btn btn-emerald" id="wa-submit">${canSharePdf ? "Gerar e Compartilhar PDF" : "Gerar PDF e Abrir WhatsApp"}</button>
+            <button type="submit" class="btn btn-emerald" id="wa-submit">${defaultChannel === "app" ? "Gerar e Compartilhar PDF" : "Gerar PDF e Abrir WhatsApp"}</button>
           </div>
         </form>
       </div>
@@ -163,12 +165,16 @@ export async function openWhatsAppSendModal(saleId, fiscalNotice = null) {
 
   const phoneInput = modalRoot.querySelector("#wa-phone");
   const channelInput = modalRoot.querySelector("#wa-channel");
+  if (defaultChannel === "web") {
+    phoneInput.focus();
+  }
   channelInput.addEventListener("change", () => {
     phoneInput.required = channelInput.value === "web";
     modalRoot.querySelector("#wa-phone-group").style.display = channelInput.value === "app" ? "none" : "";
     modalRoot.querySelector("#wa-submit").textContent = channelInput.value === "app"
       ? "Gerar e Compartilhar PDF"
       : "Gerar PDF e Abrir WhatsApp";
+    if (channelInput.value === "web") phoneInput.focus();
   });
 
   modalRoot.querySelector("#wa-form").addEventListener("submit", async (e) => {

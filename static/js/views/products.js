@@ -410,8 +410,9 @@ export async function renderProducts(container) {
                     ${!p.ativo ? `<br/><span class="badge badge-neutral" style="margin-top:4px;">Inativo</span>` : ""}
                   </td>
                   <td>
-                    <div style="display:flex;gap:6px;">
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
                       <button class="btn btn-outline btn-sm prod-edit-btn" data-id="${p.id}">Editar</button>
+                      <button class="btn btn-outline btn-sm prod-clone-btn" data-id="${p.id}">Replicar</button>
                       <button class="btn btn-outline btn-sm prod-del-btn" data-id="${p.id}" style="color:var(--danger);">Excluir</button>
                     </div>
                   </td>
@@ -427,6 +428,12 @@ export async function renderProducts(container) {
             editingProduct = JSON.parse(JSON.stringify(found));
             renderForm();
           }
+        })
+      );
+      tbody.querySelectorAll(".prod-clone-btn").forEach((b) =>
+        b.addEventListener("click", () => {
+          const found = products.find((x) => x.id === Number(b.dataset.id));
+          if (found) openReplicateProductModal(found);
         })
       );
       tbody.querySelectorAll(".prod-del-btn").forEach((b) =>
@@ -464,6 +471,169 @@ export async function renderProducts(container) {
     });
 
     renderRows();
+  }
+
+  // ── Modal: Replicar Produto (mantém configurações fiscais) ────────────────
+  function openReplicateProductModal(source) {
+    const modalRoot = document.getElementById("modal-root");
+    const isSimples = config.crt in { 1: 1, 2: 1 };
+    const initialStock = source.usa_grade ? Number(source.estoque_total || 0) : Number(source.estoque_unico || 0);
+
+    const buildReplicatedPayload = () => {
+      const cloned = JSON.parse(JSON.stringify(source));
+      delete cloned.id;
+      delete cloned.validacao_sefaz;
+      delete cloned.estoque_total;
+      delete cloned.estoque_baixo;
+      delete cloned.created_at;
+      delete cloned.updated_at;
+      return {
+        ...cloned,
+        id: null,
+        codigo_interno: (modalRoot.querySelector("#rep-codigo")?.value ?? "").trim(),
+        categoria: (modalRoot.querySelector("#rep-categoria")?.value ?? "").trim(),
+        descricao: (modalRoot.querySelector("#rep-descricao")?.value ?? "").trim(),
+        preco_custo: Number(modalRoot.querySelector("#rep-pcusto")?.value || 0),
+        preco_venda: Number(modalRoot.querySelector("#rep-pvenda")?.value || 0),
+        usa_grade: false,
+        estoque_unico: parseInt(modalRoot.querySelector("#rep-est-unico")?.value || "0", 10),
+        estoque_minimo: Number(source.estoque_minimo ?? 5),
+        gtin: source.sem_gtin ? "" : computeEan13Client(Math.floor(100000 + Math.random() * 899999)),
+        ativo: true,
+        variants: [],
+      };
+    };
+
+    modalRoot.innerHTML = `
+      <div class="modal-backdrop" id="rep-backdrop">
+        <div class="modal-box" style="max-width:620px;">
+          <div class="modal-head">
+            <div>
+              <strong>Replicar Produto: ${escapeHtml(source.codigo_interno)}</strong>
+              <div class="form-hint">Cria um novo produto mantendo as configurações fiscais atuais</div>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" id="rep-close">Fechar</button>
+          </div>
+
+          <div class="modal-body">
+            <div class="alert alert-info" style="margin-bottom:14px;">
+              <strong>Fiscal mantido:</strong>
+              NCM <span class="mono">${escapeHtml(source.ncm)}</span> •
+              Orig ${source.origem} •
+              ${isSimples ? `CSOSN <span class="mono">${escapeHtml(source.csosn)}</span>` : `CST <span class="mono">${escapeHtml(source.cst_icms)}</span>`} •
+              CFOP <span class="mono">${escapeHtml(source.cfop_interno)}</span> •
+              PIS/COFINS <span class="mono">${escapeHtml(source.cst_pis)}/${escapeHtml(source.cst_cofins)}</span>
+            </div>
+
+            <div class="grid-2">
+              <div class="form-group">
+                <label for="rep-codigo">Código Interno (SKU) *</label>
+                <input id="rep-codigo" type="text" value="" placeholder="Novo código (base: ${escapeHtml(source.codigo_interno)})" />
+              </div>
+              <div class="form-group">
+                <label for="rep-categoria">Categoria / Tipo de Peça *</label>
+                <input id="rep-categoria" type="text" value="${escapeHtml(source.categoria)}" />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="rep-descricao">Descrição Clara e Exata da Peça *</label>
+              <input id="rep-descricao" type="text" value="${escapeHtml(source.descricao)}" />
+            </div>
+
+            <div class="grid-3">
+              <div class="form-group" style="margin-bottom:0;">
+                <label for="rep-pcusto">Preço de Custo (R$)</label>
+                <input id="rep-pcusto" type="number" step="0.01" min="0" value="${Number(source.preco_custo || 0)}" />
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label for="rep-pvenda">Preço Unitário de Venda (R$) *</label>
+                <input id="rep-pvenda" type="number" step="0.01" min="0.01" value="${Number(source.preco_venda || 0)}" />
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label for="rep-est-unico">Estoque Atual (Peça Única)</label>
+                <input id="rep-est-unico" type="number" min="0" value="${initialStock}" />
+              </div>
+            </div>
+          </div>
+
+          <div class="modal-foot" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
+            <button type="button" class="btn btn-outline" id="rep-full-edit">Edição Completa</button>
+            <div style="display:flex;gap:8px;">
+              <button type="button" class="btn btn-outline" id="rep-cancel">Cancelar</button>
+              <button type="button" class="btn btn-primary" id="rep-save">Cadastrar Produto</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const close = () => (modalRoot.innerHTML = "");
+    modalRoot.querySelector("#rep-close").addEventListener("click", close);
+    modalRoot.querySelector("#rep-cancel").addEventListener("click", close);
+    modalRoot.querySelector("#rep-backdrop").addEventListener("click", (e) => {
+      if (e.target.id === "rep-backdrop") close();
+    });
+
+    const skuInput = modalRoot.querySelector("#rep-codigo");
+    skuInput.focus();
+
+    modalRoot.querySelector("#rep-full-edit").addEventListener("click", () => {
+      editingProduct = buildReplicatedPayload();
+      close();
+      renderForm();
+    });
+
+    modalRoot.querySelector("#rep-save").addEventListener("click", async () => {
+      const payload = buildReplicatedPayload();
+      if (!payload.codigo_interno) {
+        showToast("Informe o novo Código Interno (SKU) para cadastrar o produto replicado.", "error");
+        skuInput.focus();
+        return;
+      }
+      if (!payload.categoria || !payload.descricao) {
+        showToast("Preencha a Categoria / Tipo de Peça e a Descrição Clara e Exata da Peça.", "error");
+        return;
+      }
+      if (!(payload.preco_venda > 0)) {
+        showToast("Informe um Preço Unitário de Venda maior que zero.", "error");
+        modalRoot.querySelector("#rep-pvenda")?.focus();
+        return;
+      }
+      if (Number.isNaN(payload.estoque_unico) || payload.estoque_unico < 0) {
+        showToast("Informe um Estoque Atual válido (maior ou igual a zero).", "error");
+        modalRoot.querySelector("#rep-est-unico")?.focus();
+        return;
+      }
+
+      const btn = modalRoot.querySelector("#rep-save");
+      btn.disabled = true;
+      btn.textContent = "Cadastrando...";
+      try {
+        await apiFetch("/api/products", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        close();
+        showToast("Produto replicado e cadastrado com validação SEFAZ aprovada!", "success");
+        await loadAll();
+        renderList();
+      } catch (err) {
+        if (err.detail?.errors) {
+          close();
+          editingProduct = payload;
+          renderForm();
+          openSefazValidatorModal({
+            valid: false,
+            errors: err.detail.errors,
+            warnings: err.detail.warnings || [],
+          });
+        }
+        showToast(err.message, "error");
+        btn.disabled = false;
+        btn.textContent = "Cadastrar Produto";
+      }
+    });
   }
 
   // ── Formulário Enxuto de Produto (conforme Campos Fiscais configurados) ────

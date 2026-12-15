@@ -1,14 +1,14 @@
 import { apiFetch, escapeHtml, showToast } from "./api.js?v=20261212tenant1";
 import { enhanceModals, bindGridSelection, WinMsg } from "./ui_patterns.js?v=20261212padroes3";
 import { renderLogin } from "./views/login.js?v=20261212brand1";
-import { renderDashboard } from "./views/dashboard.js?v=20261214simples1";
-import { renderProducts } from "./views/products.js?v=20261214simples1";
-import { renderPdv } from "./views/pdv.js?v=20261215env1";
+import { renderDashboard } from "./views/dashboard.js?v=20261215wa1";
+import { renderProducts } from "./views/products.js?v=20261215replicar1";
+import { renderPdv } from "./views/pdv.js?v=20261215wa1";
 import { renderCash } from "./views/cash.js?v=20261212padroes3";
-import { renderSales } from "./views/sales.js?v=20261215period1";
+import { renderSales } from "./views/sales.js?v=20261215wa1";
 import { renderReports } from "./views/reports.js?v=20261215env1";
 import { renderAccounting } from "./views/accounting.js?v=20261215env1";
-import { renderSettings } from "./views/settings.js?v=20261215production1";
+import { renderSettings } from "./views/settings.js?v=20261215logs1";
 import { renderControl } from "./views/control.js?v=20261212padroes3";
 
 window.WinMsg = WinMsg;
@@ -24,7 +24,10 @@ async function loadStoreIdentity() {
     storeName = company;
     document.title = `${company} — Loja Online`;
     document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute("content", company);
-    document.querySelector('link[rel="manifest"]')?.setAttribute("href", "manifest.webmanifest");
+    const manifestLink = document.querySelector('link[rel="manifest"]');
+    if (manifestLink && manifestLink.getAttribute("href") !== "manifest.webmanifest") {
+      manifestLink.setAttribute("href", "manifest.webmanifest");
+    }
   } catch {
     // A instalação local e a demonstração usam a identidade padrão.
   }
@@ -74,9 +77,10 @@ function showInstallHelp() {
   const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const android = /Android/.test(navigator.userAgent);
+  const appUrl = new URL(".", document.baseURI).href;
   const instructions = android
-      ? "No Chrome do celular, toque no menu ⋮ e escolha Instalar app ou Adicionar à tela inicial. Confirme a instalação."
-      : "No Chrome ou Edge, use o ícone de instalação na barra de endereço ou escolha Instalar ModaFiscal no menu do navegador.";
+    ? "No Chrome do celular, toque no menu ⋮ (canto superior direito) e escolha <strong>Instalar app</strong> ou <strong>Adicionar à tela inicial</strong>. Se você abriu este link dentro do WhatsApp, toque nos 3 pontinhos e escolha <strong>Abrir no Chrome</strong> primeiro."
+    : "No Chrome ou Edge, clique no ícone de instalação na barra de endereço ou abra o menu ⋮ → <strong>Transmitir, salvar e compartilhar → Instalar página como app</strong>. Se o app já foi instalado ou o aviso foi dispensado antes, abra pelo ícone instalado ou limpe a permissão do site.";
   const modalRoot = document.getElementById("modal-root");
   modalRoot.innerHTML = `
     <div class="modal-backdrop" id="install-backdrop">
@@ -85,19 +89,22 @@ function showInstallHelp() {
         <div class="modal-body">
           ${ios ? `
             <div class="ios-install-preview">
-              <img src="static/icons/icon-180.png" alt="Ícone ModaFiscal" width="54" height="54" />
-              <div><strong>ModaFiscal no iPhone</strong><div class="form-hint">Ícone na Tela de Início, abrindo como aplicativo.</div></div>
+              <img src="static/icons/icon-180.png" alt="Ícone ${escapeHtml(storeName)}" width="54" height="54" />
+              <div><strong>${escapeHtml(storeName)} no iPhone</strong><div class="form-hint">Ícone na Tela de Início, abrindo como aplicativo.</div></div>
             </div>
             <ol class="ios-install-steps">
-              <li>Abra <strong>${escapeHtml(new URL(".", document.baseURI).href)}</strong> no <strong>Safari</strong>.</li>
+              <li>Abra <strong>${escapeHtml(appUrl)}</strong> no <strong>Safari</strong>.</li>
               <li>Toque em <strong>Compartilhar</strong> <span aria-label="ícone de compartilhar">□↑</span> na barra ou no menu da página.</li>
               <li>Escolha <strong>Adicionar à Tela de Início</strong>. Se não aparecer, procure em <strong>Editar Ações</strong>.</li>
               <li>Ative <strong>Abrir como App</strong>, se disponível, e toque em <strong>Adicionar</strong>.</li>
             </ol>
           ` : `<p>${instructions}</p>`}
-          <p class="form-hint">O ícone abrirá este sistema. É necessária conexão com a internet para usar a loja e os recursos fiscais.</p>
+          <p class="form-hint">O ícone abrirá este sistema (${escapeHtml(appUrl)}). É necessária conexão com a internet para usar a loja e os recursos fiscais.</p>
         </div>
-        ${ios ? '<div class="modal-foot"><button type="button" class="btn btn-outline" id="install-copy">Copiar endereço para o Safari</button><button type="button" class="btn btn-primary" id="install-done">Entendi</button></div>' : ""}
+        <div class="modal-foot">
+          <button type="button" class="btn btn-outline" id="install-copy">${ios ? "Copiar endereço para o Safari" : "Copiar endereço"}</button>
+          <button type="button" class="btn btn-primary" id="install-done">Entendi</button>
+        </div>
       </div>
     </div>`;
   const close = () => { modalRoot.innerHTML = ""; };
@@ -105,10 +112,10 @@ function showInstallHelp() {
   modalRoot.querySelector("#install-done")?.addEventListener("click", close);
   modalRoot.querySelector("#install-copy")?.addEventListener("click", async () => {
     try {
-      await navigator.clipboard.writeText(new URL(".", document.baseURI).href);
-      showToast("Endereço copiado. Cole no Safari do iPhone.", "success");
+      await navigator.clipboard.writeText(appUrl);
+      showToast(ios ? "Endereço copiado. Cole no Safari do iPhone." : "Endereço copiado. Abra no Chrome para instalar.", "success");
     } catch {
-      showToast(`Abra ${new URL(".", document.baseURI).href} no Safari.`, "info");
+      showToast(`Abra ${appUrl} no ${ios ? "Safari" : "Chrome"}.`, "info");
     }
   });
   modalRoot.querySelector("#install-backdrop").addEventListener("click", (event) => {
@@ -136,9 +143,14 @@ async function installApp() {
 }
 
 if ("serviceWorker" in navigator && !window.__MODAFISCAL_DEMO__) {
-  window.addEventListener("load", () => {
+  const registerSw = () => {
     navigator.serviceWorker.register(new URL("../../sw.js", import.meta.url).href).catch(() => {});
-  });
+  };
+  if (document.readyState === "complete") {
+    registerSw();
+  } else {
+    window.addEventListener("load", registerSw);
+  }
 }
 
 function setMenuOpen(open) {
