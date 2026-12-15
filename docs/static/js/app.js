@@ -70,7 +70,7 @@ window.addEventListener("beforeinstallprompt", (event) => {
 });
 window.addEventListener("appinstalled", () => {
   installPromptEvent = null;
-  showToast("AppCelular instalado. Abra o ModaFiscal pelo novo ícone.", "success");
+  showToast(`AppCelular instalado. Abra ${storeName} pelo novo ícone.`, "success");
 });
 
 function showInstallHelp() {
@@ -78,6 +78,8 @@ function showInstallHelp() {
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const android = /Android/.test(navigator.userAgent);
   const appUrl = new URL(".", document.baseURI).href;
+  const tenantInstallUrl = document.querySelector('link[rel="manifest"]')?.getAttribute("href") === "manifest.webmanifest"
+    ? new URL("instalar/", appUrl).href : "";
   const instructions = android
     ? "No Chrome do celular, toque no menu ⋮ (canto superior direito) e escolha <strong>Instalar app</strong> ou <strong>Adicionar à tela inicial</strong>. Se você abriu este link dentro do WhatsApp, toque nos 3 pontinhos e escolha <strong>Abrir no Chrome</strong> primeiro."
     : "No Chrome ou Edge, clique no ícone de instalação na barra de endereço ou abra o menu ⋮ → <strong>Transmitir, salvar e compartilhar → Instalar página como app</strong>. Se o app já foi instalado ou o aviso foi dispensado antes, abra pelo ícone instalado ou limpe a permissão do site.";
@@ -102,6 +104,7 @@ function showInstallHelp() {
           <p class="form-hint">O ícone abrirá este sistema (${escapeHtml(appUrl)}). É necessária conexão com a internet para usar a loja e os recursos fiscais.</p>
         </div>
         <div class="modal-foot">
+          ${tenantInstallUrl ? `<a class="btn btn-outline" href="${escapeHtml(tenantInstallUrl)}">Guia de instalação</a>` : ""}
           <button type="button" class="btn btn-outline" id="install-copy">${ios ? "Copiar endereço para o Safari" : "Copiar endereço"}</button>
           <button type="button" class="btn btn-primary" id="install-done">Entendi</button>
         </div>
@@ -127,6 +130,14 @@ async function installApp() {
   if (window.matchMedia("(display-mode: standalone)").matches || navigator.standalone) {
     showToast("O AppCelular já está instalado neste dispositivo.", "info");
     return;
+  }
+  if (typeof navigator.install === "function") {
+    try {
+      await navigator.install();
+      return;
+    } catch {
+      // Continue with the browser's other installation options.
+    }
   }
   if (installPromptEvent) {
     const promptEvent = installPromptEvent;

@@ -21,6 +21,7 @@ function renderControleLoja() {
   }
   tbody.innerHTML = lojas.map(loja => {
     const url = `https://www.bbdati.com.br/${encodeURIComponent(loja.slug)}/`;
+    const installUrl = `${url}instalar/`;
     const status = loja.situacao;
     const badge = status === 'ativa' ? 'badge-green' : status === 'vencida' ? 'badge-red' : 'badge-gray';
     return `<tr>
@@ -30,7 +31,7 @@ function renderControleLoja() {
       <td>${brl(loja.valor_mensal)}</td>
       <td><span class="badge ${badge}">${esc(status)}</span></td>
       <td>${loja.activated_at ? `Ativada em ${dataBr(loja.activated_at)}` : '<span class="badge badge-blue">Aguardando cliente</span>'}</td>
-      <td><button class="btn-edit" onclick="abrirFormularioLoja(${Number(loja.id)})">✏️ Editar</button> ${!loja.activated_at ? `<button class="btn-edit" onclick="novoCodigoLoja(${Number(loja.id)})">Novo código</button>` : ''}</td>
+      <td><button class="btn-edit" onclick="abrirFormularioLoja(${Number(loja.id)})">✏️ Editar</button> ${status === 'ativa' && loja.activated_at ? `<a class="btn-edit" href="${installUrl}" target="_blank" rel="noopener" title="Instalar o atalho desta loja no celular">📱 AppCelular</a>` : ''} ${!loja.activated_at ? `<button class="btn-edit" onclick="novoCodigoLoja(${Number(loja.id)})">Novo código</button>` : ''}</td>
     </tr>`;
   }).join('');
 }

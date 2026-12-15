@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ff9800">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="{{STORE_NAME}}">
+  <link rel="manifest" href="{{APP_PATH}}manifest.webmanifest">
+  <link rel="apple-touch-icon" href="{{APP_PATH}}static/icons/icon-180.png">
+  <title>Instalar {{STORE_NAME}} no celular</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: #fff3e2; color: #211712; font: 16px system-ui, sans-serif; }
+    main { max-width: 540px; margin: 0 auto; padding: 32px 20px 48px; }
+    .card { background: #fff; border: 1px solid #f2c99e; border-radius: 16px; box-shadow: 0 10px 30px #5d321116; padding: 24px; }
+    .brand { display: flex; gap: 14px; align-items: center; margin-bottom: 22px; }
+    .brand img { width: 56px; height: 56px; border-radius: 12px; }
+    h1 { margin: 0; font-size: 24px; }
+    h2 { font-size: 18px; margin: 26px 0 10px; }
+    p { line-height: 1.5; }
+    .hint { color: #705848; font-size: 14px; }
+    .address { background: #fff7ed; border: 1px solid #f3d4b1; border-radius: 8px; padding: 12px; overflow-wrap: anywhere; font-size: 14px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0 0; }
+    button, .button { appearance: none; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #e78a21; border-radius: 9px; background: #fff; color: #211712; font: 600 15px system-ui, sans-serif; padding: 12px 16px; min-height: 46px; cursor: pointer; text-decoration: none; }
+    .primary { background: #ff9800; color: #fff; border-color: #ff9800; }
+    .steps { border-top: 1px solid #f3d4b1; margin-top: 24px; padding-top: 4px; }
+    ol { padding-left: 22px; line-height: 1.65; }
+    li { margin: 7px 0; }
+    #message { min-height: 22px; color: #4e6b18; font-weight: 600; }
+    @media (max-width: 460px) { .actions > * { flex: 1 1 100%; } .card { padding: 18px; } }
+  </style>
+</head>
+<body data-app-path="{{APP_PATH}}">
+  <main>
+    <div class="card">
+      <div class="brand">
+        <img src="{{APP_PATH}}static/icons/icon-180.png" alt="">
+        <div><h1>{{STORE_NAME}}</h1><div class="hint">AppCelular da sua loja</div></div>
+      </div>
+      <p>Instale um ícone desta loja na tela inicial do celular. Ele abrirá sempre o endereço exclusivo abaixo:</p>
+      <div class="address" id="store-url"></div>
+      <div class="actions">
+        <button type="button" class="primary" id="install">Instalar neste celular</button>
+        <button type="button" id="copy">Copiar endereço</button>
+        <a class="button" href="{{APP_PATH}}">Abrir loja</a>
+      </div>
+      <p id="message" role="status" aria-live="polite"></p>
+      <div class="steps" id="android-steps">
+        <h2>Se a instalação não aparecer no Android</h2>
+        <ol>
+          <li>Abra o endereço acima no <strong>Chrome</strong>. Se recebeu o link pelo WhatsApp, use a opção <strong>Abrir no Chrome</strong>.</li>
+          <li>Toque no menu <strong>⋮</strong> do Chrome e escolha <strong>Instalar app</strong> ou <strong>Adicionar à tela inicial</strong>.</li>
+          <li>Confirme em <strong>Instalar</strong> ou <strong>Adicionar</strong>.</li>
+        </ol>
+      </div>
+      <div class="steps" id="ios-steps" hidden>
+        <h2>Instalar no iPhone</h2>
+        <ol>
+          <li>Abra o endereço acima no <strong>Safari</strong>.</li>
+          <li>Toque em <strong>Compartilhar</strong> e depois em <strong>Adicionar à Tela de Início</strong>.</li>
+          <li>Confirme em <strong>Adicionar</strong>.</li>
+        </ol>
+      </div>
+      <p class="hint">A loja precisa de internet para funcionar e usa as mesmas credenciais de acesso do site.</p>
+    </div>
+  </main>
+  <script>
+    const appPath = document.body.dataset.appPath;
+    const appUrl = new URL(appPath, location.origin).href;
+    document.getElementById("store-url").textContent = appUrl;
+    const message = document.getElementById("message");
+    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    document.getElementById("android-steps").hidden = ios;
+    document.getElementById("ios-steps").hidden = !ios;
+    let installPrompt = null;
+    window.addEventListener("beforeinstallprompt", (event) => {
+      event.preventDefault();
+      installPrompt = event;
+    });
+    window.addEventListener("appinstalled", () => {
+      installPrompt = null;
+      message.textContent = "Ícone instalado. Abra a loja pela tela inicial do celular.";
+    });
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register(appPath + "sw.js", { scope: appPath }).catch(() => {});
+    }
+    document.getElementById("install").addEventListener("click", async () => {
+      if (window.matchMedia("(display-mode: standalone)").matches || navigator.standalone) {
+        message.textContent = "Esta loja já está aberta pelo ícone instalado.";
+        return;
+      }
+      if (typeof navigator.install === "function") {
+        try {
+          await navigator.install();
+          return;
+        } catch {}
+      }
+      if (installPrompt) {
+        const prompt = installPrompt;
+        installPrompt = null;
+        try {
+          await prompt.prompt();
+          const choice = await prompt.userChoice;
+          if (choice?.outcome === "accepted") return;
+        } catch {}
+      }
+      message.textContent = ios
+        ? "No iPhone, use o Safari e siga os passos abaixo."
+        : "O navegador não exibiu a instalação automática. Siga os passos abaixo no Chrome.";
+      document.querySelector(ios ? "#ios-steps" : "#android-steps").scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    document.getElementById("copy").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(appUrl);
+        message.textContent = "Endereço desta loja copiado.";
+      } catch {
+        message.textContent = "Copie o endereço exibido acima.";
+      }
+    });
+  </script>
+</body>
+</html>

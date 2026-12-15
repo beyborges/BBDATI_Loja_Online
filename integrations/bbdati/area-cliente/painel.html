@@ -141,6 +141,7 @@
     .badge-blue  { background: rgba(56,189,248,0.15); color: var(--accent); }
     .badge-gray  { background: rgba(148,163,184,0.15); color: var(--muted); }
     .btn-edit {
+      display: inline-block;
       background: none;
       border: 1px solid var(--border);
       color: var(--muted);
@@ -148,6 +149,8 @@
       border-radius: 6px;
       cursor: pointer;
       font-size: 12px;
+      text-decoration: none;
+      white-space: nowrap;
       transition: 0.2s;
     }
     .btn-edit:hover { border-color: var(--accent); color: var(--accent); }
@@ -336,6 +339,9 @@
     <div class="nav-item" data-section="controle-loja" onclick="showSection('controle-loja', this); carregarControleLoja()">
       🛍️ Controle Loja
     </div>
+    <a class="nav-item" href="/VPN/" style="text-decoration:none">
+      🔐 VPN
+    </a>
     <div class="nav-item" data-section="perfis" onclick="showSection('perfis', this)">
       ⚙️ Perfis de Monitoramento
     </div>
@@ -1687,6 +1693,6 @@ carregarClientes();
 carregarUsuarios();
 carregarPerfis();
 </script>
-<script src="controle-loja.js?v=20261212loja1"></script>
+<script src="controle-loja.js?v=20261215install1"></script>
 </body>
 </html>

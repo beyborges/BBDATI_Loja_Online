@@ -97,6 +97,14 @@ else:
                 self.assertEqual(json.loads(manifest)["name"], "Alpha Ltda")
                 self.assertEqual(json.loads(manifest)["start_url"], "./")
                 self.assertEqual(headers.get_content_type(), "application/manifest+json")
+                for slug, company in (("alpha", "Alpha Ltda"), ("beta", "Beta Ltda")):
+                    other_slug = "beta" if slug == "alpha" else "alpha"
+                    status, install_page, _ = request("GET", f"/{slug}/instalar/")
+                    self.assertEqual(status, 200)
+                    self.assertIn(company, install_page)
+                    self.assertIn(f'href="/{slug}/manifest.webmanifest"', install_page)
+                    self.assertIn(f'data-app-path="/{slug}/"', install_page)
+                    self.assertNotIn(f'data-app-path="/{other_slug}/"', install_page)
                 status, _, _ = request("GET", "/alpha/static/js/api.js")
                 self.assertEqual(status, 200)
                 status, alpha_login, login_headers = request("POST", "/alpha/api/auth/login", {"username": "master", "password": "TenantPassword@2026"})

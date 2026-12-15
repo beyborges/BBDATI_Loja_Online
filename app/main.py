@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import csv
+import html
 import io
 import json
 import os
@@ -222,6 +223,18 @@ def tenant_manifest(request: Request):
             {"src": "static/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
         ],
     }, media_type="application/manifest+json", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/instalar/")
+@app.get("/instalar")
+def tenant_install_page(request: Request):
+    if os.environ.get("LOJA_MULTI_TENANT") != "1":
+        raise HTTPException(status_code=404, detail="Recurso indisponível.")
+    name = html.escape(str(request.state.license_info.get("company") or "Loja Online"))
+    app_path = f"/{request.state.tenant_slug}/"
+    page = (STATIC_DIR / "tenant_install.html").read_text(encoding="utf-8")
+    page = page.replace("{{STORE_NAME}}", name).replace("{{APP_PATH}}", app_path)
+    return HTMLResponse(page, headers={"Cache-Control": "no-store, no-cache, must-revalidate"})
 
 
 class ActivateStoreRequest(BaseModel):
