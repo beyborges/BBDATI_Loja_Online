@@ -366,6 +366,22 @@ class ModaFiscalTests(unittest.TestCase):
         self.assertEqual(len(matching_today), 1)
         self.assertEqual(matching_today[0]["forma_pagamento"], "PIX")
 
+        sale_date = sale["created_at"][:10]
+        st_period, period_list = self._req(
+            "GET", f"/api/sales?start_date={sale_date}&end_date={sale_date}", headers=headers,
+        )
+        self.assertEqual(st_period, 200)
+        self.assertIn(sale["id"], [item["id"] for item in period_list])
+        st_other, other_list = self._req(
+            "GET", "/api/sales?start_date=2020-01-01&end_date=2020-01-01", headers=headers,
+        )
+        self.assertEqual(st_other, 200)
+        self.assertNotIn(sale["id"], [item["id"] for item in other_list])
+        st_invalid, _ = self._req(
+            "GET", "/api/sales?start_date=2026-12-15&end_date=2026-12-14", headers=headers,
+        )
+        self.assertEqual(st_invalid, 422)
+
         st_cancel, canceled = self._req(
             "POST",
             f"/api/sales/{sale['id']}/cancel",

@@ -1835,8 +1835,14 @@ def list_sales(
     modelo: str = Query("", description="Filtrar por 65 (NFC-e) ou 55 (NF-e)"),
     status_filter: str = Query("", alias="status"),
     today_only: bool = Query(False, description="Somente vendas feitas hoje"),
+    start_date: str = Query("", description="Data inicial no formato AAAA-MM-DD"),
+    end_date: str = Query("", description="Data final no formato AAAA-MM-DD"),
     _: dict = Depends(require_module("sales", "pdv", "dashboard", "caixa")),
 ):
+    if start_date or end_date:
+        if not start_date or not end_date:
+            raise HTTPException(status_code=422, detail="Informe as duas datas do período.")
+        start_date, end_date = _report_period(start_date, end_date)
     with db_session() as conn:
         sql = "SELECT * FROM sales WHERE 1=1"
         params: list[Any] = []
@@ -1846,7 +1852,10 @@ def list_sales(
         if status_filter:
             sql += " AND status = ?"
             params.append(status_filter)
-        if today_only:
+        if start_date and end_date:
+            sql += " AND substr(created_at, 1, 10) BETWEEN ? AND ?"
+            params.extend((start_date, end_date))
+        elif today_only:
             today_str = datetime.now().strftime("%Y-%m-%d")
             sql += " AND substr(created_at, 1, 10) = ?"
             params.append(today_str)

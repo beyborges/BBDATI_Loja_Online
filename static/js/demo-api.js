@@ -158,7 +158,7 @@ function reports(db, query) {
 }
 
 function saleList(db, query) {
-  return [...db.sales].filter((sale) => (!query.get("modelo") || sale.modelo === query.get("modelo")) && (!query.get("status") || sale.status === query.get("status")) && (query.get("today_only") !== "true" || sale.created_at.startsWith(now().slice(0, 10)))).sort((a, b) => b.id - a.id).map((sale) => {
+  return [...db.sales].filter((sale) => (!query.get("modelo") || sale.modelo === query.get("modelo")) && (!query.get("status") || sale.status === query.get("status")) && (query.get("today_only") !== "true" || sale.created_at.startsWith(now().slice(0, 10))) && (!query.get("start_date") || sale.created_at.slice(0, 10) >= query.get("start_date")) && (!query.get("end_date") || sale.created_at.slice(0, 10) <= query.get("end_date"))).sort((a, b) => b.id - a.id).map((sale) => {
     const { xml_conteudo, emitente, items, payments, ...row } = sale;
     return { ...row, qtd_itens: items.reduce((sum, item) => sum + Number(item.quantidade), 0), forma_pagamento: payments.map((payment) => payment.descricao_pag).join(", ") || "Não informado" };
   });
