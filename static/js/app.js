@@ -3,11 +3,11 @@ import { enhanceModals, bindGridSelection, WinMsg } from "./ui_patterns.js?v=202
 import { renderLogin } from "./views/login.js?v=20261212brand1";
 import { renderDashboard } from "./views/dashboard.js?v=20261214simples1";
 import { renderProducts } from "./views/products.js?v=20261214simples1";
-import { renderPdv } from "./views/pdv.js?v=20261212padroes3";
+import { renderPdv } from "./views/pdv.js?v=20261215env1";
 import { renderCash } from "./views/cash.js?v=20261212padroes3";
-import { renderSales } from "./views/sales.js?v=20261212padroes3";
-import { renderReports } from "./views/reports.js?v=20261212padroes3";
-import { renderAccounting } from "./views/accounting.js?v=20261212padroes3";
+import { renderSales } from "./views/sales.js?v=20261215env1";
+import { renderReports } from "./views/reports.js?v=20261215env1";
+import { renderAccounting } from "./views/accounting.js?v=20261215env1";
 import { renderSettings } from "./views/settings.js?v=20261214simples1";
 import { renderControl } from "./views/control.js?v=20261212padroes3";
 

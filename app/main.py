@@ -1827,12 +1827,6 @@ def transmit_sale_to_sefaz(
 ):
     cert_password = str(payload.get("cert_password") or "")
     with db_session() as conn:
-        try:
-            cfg, pwd = _resolve_cert_for_sefaz(conn, cert_password)
-        except ValueError as err:
-            raise HTTPException(status_code=422, detail=str(err))
-
-    with db_session() as conn:
         sale_row = conn.execute("SELECT * FROM sales WHERE id = ?", (sale_id,)).fetchone()
         if not sale_row:
             raise HTTPException(status_code=404, detail="Cupom/Nota não encontrado.")
@@ -1840,7 +1834,17 @@ def transmit_sale_to_sefaz(
             raise HTTPException(status_code=409, detail="Documento cancelado não pode ser transmitido.")
         if sale_row["status"] in ("AUTORIZADA", "AUTORIZADA_HOMOLOG"):
             raise HTTPException(status_code=409, detail="Documento já autorizado pela SEFAZ; não retransmita.")
+        current_cfg = conn.execute("SELECT ambiente, cnpj FROM fiscal_config WHERE id = 1").fetchone()
+        if int(sale_row["ambiente"]) != int(current_cfg["ambiente"]):
+            raise HTTPException(status_code=409, detail="Esta prévia pertence a outro ambiente SEFAZ. Cancele a prévia ou retorne ao ambiente original; não é possível transmiti-la no ambiente atual.")
+        if only_digits(current_cfg["cnpj"]) != sale_row["chave_acesso"][6:20]:
+            raise HTTPException(status_code=409, detail="O CNPJ atual difere do emitente desta prévia.")
+        try:
+            cfg, pwd = _resolve_cert_for_sefaz(conn, cert_password)
+        except ValueError as err:
+            raise HTTPException(status_code=422, detail=str(err))
 
+    with db_session() as conn:
         sale = dict(sale_row)
         cert_password_enc = protect_cert_password(pwd) or ""
         try:

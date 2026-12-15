@@ -8,12 +8,18 @@ export async function renderSales(container) {
   let modeloFilter = "";
   let statusFilter = "";
   let sales = [];
+  let currentEnvironment = null;
 
   async function loadSales() {
     const qs = new URLSearchParams();
     if (modeloFilter) qs.set("modelo", modeloFilter);
     if (statusFilter) qs.set("status", statusFilter);
-    sales = await apiFetch(`/api/sales?${qs.toString()}`);
+    const [rows, cfg] = await Promise.all([
+      apiFetch(`/api/sales?${qs.toString()}`),
+      apiFetch("/api/fiscal/config"),
+    ]);
+    sales = rows;
+    currentEnvironment = Number(cfg.ambiente);
   }
 
   function draw() {
@@ -80,7 +86,7 @@ export async function renderSales(container) {
                       <td class="mono num" style="font-size:11.5px;">${brl(s.total_ibs + s.total_cbs)}</td>
                       <td>
                         <span class="badge ${s.status === "CANCELADA" ? "badge-danger" : s.status.startsWith("AUTORIZADA") ? "badge-success" : "badge-warn"}">
-                          ${s.status === "CANCELADA" ? "Cancelada" : s.status.startsWith("AUTORIZADA") ? "Autorizada SEFAZ" : "Prévia"}
+                          ${s.status === "CANCELADA" ? "Cancelada" : s.status === "AUTORIZADA_HOMOLOG" ? "Autorizada em homologação" : s.status === "AUTORIZADA" ? "Autorizada em produção" : `Prévia (${Number(s.ambiente) === 2 ? "homologação" : "produção"})`}
                         </span>
                         ${s.cancel_event_status === "PENDENTE" ? '<div class="form-hint">Cancelamento pendente de verificação</div>' : ""}
                         ${s.cancel_event_status === "REJEITADO" ? '<div class="form-hint">Último pedido rejeitado</div>' : ""}
@@ -90,9 +96,9 @@ export async function renderSales(container) {
                           <button class="btn btn-outline btn-sm sale-view" data-id="${s.id}">DANFE / XML</button>
                           <button class="btn btn-outline btn-sm sale-pdf" data-id="${s.id}">PDF</button>
                           ${
-                            s.status === "PREVISAO_EMITIDA"
+                            s.status === "PREVISAO_EMITIDA" && Number(s.ambiente) === currentEnvironment
                               ? `<button class="btn btn-primary btn-sm sale-transmit" data-id="${s.id}">Transmitir SEFAZ</button>`
-                              : ""
+                              : s.status === "PREVISAO_EMITIDA" ? '<span class="form-hint">Prévia de outro ambiente</span>' : ""
                           }
                           <button class="btn btn-emerald btn-sm sale-whatsapp" data-id="${s.id}">Enviar WhatsApp</button>
                           <a class="btn btn-outline btn-sm" href="${apiUrl(`/api/sales/${s.id}/xml`)}" target="_blank">XML</a>

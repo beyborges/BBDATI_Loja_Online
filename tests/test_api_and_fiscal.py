@@ -280,6 +280,16 @@ class ModaFiscalTests(unittest.TestCase):
         self.assertIn("qrCode", xml_text)
         self.assertTrue(root.tag.endswith("NFe"))
 
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute("UPDATE fiscal_config SET ambiente = 1 WHERE id = 1")
+        try:
+            st_cross_env, cross_env = self._req("POST", f"/api/sales/{sale['id']}/transmit", {}, headers=headers)
+            self.assertEqual(st_cross_env, 409)
+            self.assertIn("outro ambiente", cross_env["detail"])
+        finally:
+            with sqlite3.connect(self.db_path) as conn:
+                conn.execute("UPDATE fiscal_config SET ambiente = 2 WHERE id = 1")
+
         from app.xml_builder import build_nfe_xml
         nfe_xml = build_nfe_xml(
             sale["emitente"], {**sale, "modelo": "55"},

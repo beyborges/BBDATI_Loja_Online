@@ -402,7 +402,7 @@ export async function renderPdv(container) {
                           s.status === "CANCELADA"
                             ? `<span class="badge badge-danger" style="margin-left:6px;">Cancelada</span>`
                             : s.status.startsWith("AUTORIZADA")
-                            ? `<span class="badge badge-success" style="margin-left:6px;">Autorizada SEFAZ</span>`
+                            ? `<span class="badge badge-success" style="margin-left:6px;">${s.status === "AUTORIZADA_HOMOLOG" ? "Autorizada em homologação" : "Autorizada em produção"}</span>`
                             : `<span class="badge badge-warn" style="margin-left:6px;">Prévia</span>`
                         }
                         <div class="form-hint">${escapeHtml((s.created_at || "").slice(11, 16))}</div>
