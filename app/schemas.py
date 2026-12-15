@@ -80,6 +80,7 @@ class FiscalConfigInput(BaseModel):
     ambiente: int = Field(2, ge=1, le=2)
     serie_nfce: int = Field(1, ge=1)
     prox_num_nfce: int = Field(1, ge=1)
+    production_numbering_confirmed: bool = False
     serie_nfe: int = Field(1, ge=1)
     prox_num_nfe: int = Field(1, ge=1)
     csc_id: str = "000001"

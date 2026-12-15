@@ -29,6 +29,52 @@ def _free_port() -> int:
 
 
 class ModaFiscalTests(unittest.TestCase):
+    def test_12_consult_recovers_authorization_protocol(self):
+        from unittest.mock import patch
+        from app import sefaz_client
+
+        chave = "1" * 44
+        response = (
+            "<Envelope><retConsSitNFe><tpAmb>1</tpAmb><chNFe>" + chave + "</chNFe>"
+            "<cStat>100</cStat><xMotivo>Autorizado o uso da NF-e</xMotivo>"
+            "<protNFe><infProt><chNFe>" + chave + "</chNFe>"
+            "<nProt>13526000000000001</nProt><dhRecbto>2026-12-15T09:00:00-03:00</dhRecbto>"
+            "</infProt></protNFe></retConsSitNFe></Envelope>"
+        )
+        with patch.object(sefaz_client, "_post_event_soap", return_value={"body": response}):
+            result = sefaz_client.consult_nfe_status(
+                pfx_path="unused", cert_password_enc="unused", uf="SP",
+                modelo="65", ambiente=1, chave=chave,
+            )
+        self.assertEqual(result["cStat"], "100")
+        self.assertEqual(result["nProt"], "13526000000000001")
+        self.assertEqual(result["dhRecbto"], "2026-12-15T09:00:00-03:00")
+
+    def test_01b_environment_numbering_isolated(self):
+        headers = self._login_master()
+        status, original = self._req("GET", "/api/fiscal/config", headers=headers)
+        self.assertEqual(status, 200)
+        first_environment = int(original["ambiente"])
+        other_environment = 1 if first_environment == 2 else 2
+        first_number = int(original["prox_num_nfce"])
+        try:
+            status, other = self._req(
+                "PUT", "/api/fiscal/config",
+                {**original, "ambiente": other_environment}, headers,
+            )
+            self.assertEqual(status, 200, other)
+            self.assertEqual(int(other["ambiente"]), other_environment)
+            self.assertNotEqual(other["csc_token"], original["csc_token"])
+            status, returned = self._req(
+                "PUT", "/api/fiscal/config",
+                {**other, "ambiente": first_environment}, headers,
+            )
+            self.assertEqual(status, 200, returned)
+            self.assertEqual(int(returned["prox_num_nfce"]), first_number)
+            self.assertEqual(returned["csc_token"], original["csc_token"])
+        finally:
+            self._req("PUT", "/api/fiscal/config", original, headers)
+
     def test_simples_ibs_cbs_transition(self):
         self.assertFalse(ibs_cbs_applies(1, date(2026, 12, 31)))
         self.assertTrue(ibs_cbs_applies(1, date(2027, 1, 1)))

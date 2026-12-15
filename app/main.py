@@ -83,6 +83,16 @@ async def lifespan(_: FastAPI):
     if os.environ.get("LOJA_MULTI_TENANT") != "1":
         init_db()
         seed_database()
+    else:
+        tenant_root = Path(os.environ.get("LOJA_TENANT_ROOT", "/var/lib/modafiscal/tenants")).resolve()
+        for db_path in tenant_root.glob("*/lojafiscal.db"):
+            if not db_path.resolve().is_relative_to(tenant_root):
+                continue
+            token = set_tenant_db_path(db_path)
+            try:
+                init_db()
+            finally:
+                reset_tenant_db_path(token)
     yield
 
 
@@ -581,6 +591,54 @@ def update_fiscal_config(payload: FiscalConfigInput, _: dict = Depends(require_m
         raise HTTPException(status_code=422, detail="IPI padrão deve ficar vazio ou usar CST 53 / enquadramento 999.")
 
     with db_session() as conn:
+        previous_cfg = conn.execute(
+            "SELECT ambiente, serie_nfce, prox_num_nfce, serie_nfe, prox_num_nfe, csc_id, csc_token FROM fiscal_config WHERE id = 1"
+        ).fetchone()
+        if previous_cfg and int(previous_cfg["ambiente"]) != int(data["ambiente"]):
+            data["production_numbering_confirmed"] = False
+            conn.execute(
+                """INSERT INTO fiscal_environment_csc (ambiente, csc_id, csc_token)
+                   VALUES (?, ?, ?)
+                   ON CONFLICT(ambiente) DO UPDATE SET
+                     csc_id = excluded.csc_id, csc_token = excluded.csc_token""",
+                (int(previous_cfg["ambiente"]), previous_cfg["csc_id"], previous_cfg["csc_token"]),
+            )
+            target_csc = conn.execute(
+                "SELECT csc_id, csc_token FROM fiscal_environment_csc WHERE ambiente = ?",
+                (int(data["ambiente"]),),
+            ).fetchone()
+            data["csc_id"] = target_csc["csc_id"] if target_csc else ""
+            data["csc_token"] = target_csc["csc_token"] if target_csc else ""
+            # Never carry a test counter into production (or vice versa).
+            for modelo, serie_field, next_field in (
+                ("65", "serie_nfce", "prox_num_nfce"),
+                ("55", "serie_nfe", "prox_num_nfe"),
+            ):
+                conn.execute(
+                    """INSERT INTO fiscal_numbering (ambiente, modelo, serie, prox_numero)
+                       VALUES (?, ?, ?, ?)
+                       ON CONFLICT(ambiente, modelo) DO UPDATE SET
+                         serie = excluded.serie, prox_numero = excluded.prox_numero""",
+                    (int(previous_cfg["ambiente"]), modelo,
+                     int(previous_cfg[serie_field]), int(previous_cfg[next_field])),
+                )
+                target = conn.execute(
+                    "SELECT serie, prox_numero FROM fiscal_numbering WHERE ambiente = ? AND modelo = ?",
+                    (int(data["ambiente"]), modelo),
+                ).fetchone()
+                if target is None:
+                    raise HTTPException(status_code=409, detail="Numeração do ambiente SEFAZ selecionado não está configurada.")
+                data[serie_field], data[next_field] = target["serie"], target["prox_numero"]
+        for modelo, serie_field, next_field in (
+            ("65", "serie_nfce", "prox_num_nfce"),
+            ("55", "serie_nfe", "prox_num_nfe"),
+        ):
+            max_sale = conn.execute(
+                "SELECT MAX(numero) AS max_num FROM sales WHERE ambiente = ? AND modelo = ? AND serie = ?",
+                (int(data["ambiente"]), modelo, int(data[serie_field])),
+            ).fetchone()["max_num"]
+            if max_sale is not None and int(data[next_field]) <= int(max_sale):
+                raise HTTPException(status_code=409, detail="O próximo número deve ser maior que o último documento registrado neste ambiente e série.")
         existing_tax_defaults = conn.execute(
             "SELECT cst_pis_padrao, cst_cofins_padrao, cst_ipi_padrao, c_enq_ipi_padrao FROM fiscal_config WHERE id = 1"
         ).fetchone()
@@ -610,6 +668,7 @@ def update_fiscal_config(payload: FiscalConfigInput, _: dict = Depends(require_m
                 ambiente = :ambiente,
                 serie_nfce = :serie_nfce,
                 prox_num_nfce = :prox_num_nfce,
+                production_numbering_confirmed = :production_numbering_confirmed,
                 serie_nfe = :serie_nfe,
                 prox_num_nfe = :prox_num_nfe,
                 csc_id = :csc_id,
@@ -625,6 +684,24 @@ def update_fiscal_config(payload: FiscalConfigInput, _: dict = Depends(require_m
             WHERE id = 1
             """,
             data,
+        )
+        for modelo, serie_field, next_field in (
+            ("65", "serie_nfce", "prox_num_nfce"),
+            ("55", "serie_nfe", "prox_num_nfe"),
+        ):
+            conn.execute(
+                """INSERT INTO fiscal_numbering (ambiente, modelo, serie, prox_numero)
+                   VALUES (?, ?, ?, ?)
+                   ON CONFLICT(ambiente, modelo) DO UPDATE SET
+                     serie = excluded.serie, prox_numero = excluded.prox_numero""",
+                (int(data["ambiente"]), modelo, int(data[serie_field]), int(data[next_field])),
+            )
+        conn.execute(
+            """INSERT INTO fiscal_environment_csc (ambiente, csc_id, csc_token)
+               VALUES (?, ?, ?)
+               ON CONFLICT(ambiente) DO UPDATE SET
+                 csc_id = excluded.csc_id, csc_token = excluded.csc_token""",
+            (int(data["ambiente"]), data["csc_id"], data["csc_token"]),
         )
         row = conn.execute("SELECT * FROM fiscal_config WHERE id = 1").fetchone()
         return _safe_fiscal_config(row, include_csc=True)
@@ -1530,10 +1607,15 @@ def emit_sale(payload: SaleEmitRequest, user: dict = Depends(require_module("pdv
         calc = _prepare_sale_calculation(conn, payload)
         cfg = calc["config"]
         if int(cfg["ambiente"]) == 1:
-            raise HTTPException(
-                status_code=422,
-                detail="Emissão em produção indisponível: integração de assinatura e autorização SEFAZ não implementada. Selecione homologação/previsão.",
-            )
+            if not cfg["production_numbering_confirmed"]:
+                raise HTTPException(status_code=422, detail="Confirme a série e o próximo número da NFC-e de produção em Emitente & Regime antes de vender.")
+            if not str(cfg["csc_id"] or "").isdigit() or not str(cfg["csc_token"] or "").strip() or cfg["csc_token"] == "MODA-FISCAL-SP-2026-CSC":
+                raise HTTPException(status_code=422, detail="Configure o ID numérico e o Código CSC de produção nos campos corretos em Emitente & Regime.")
+            cert_path = str(cfg["cert_path"] or "")
+            if not cert_path or not Path(cert_path).is_file() or not unprotect_cert_password(str(cfg["cert_password_enc"] or "")):
+                raise HTTPException(status_code=422, detail="Certificado A1 ou senha indisponível neste servidor para a emissão em produção.")
+            if only_digits(str(cfg["cnpj"])) not in only_digits(str(cfg["cert_subject"] or "")):
+                raise HTTPException(status_code=422, detail="O CNPJ do certificado A1 não corresponde ao emitente configurado.")
         total = calc["total"]
 
         valor_recebido = round(sum(p.valor for p in payload.payments), 2)
@@ -1694,6 +1776,10 @@ def emit_sale(payload: SaleEmitRequest, user: dict = Depends(require_module("pdv
             conn.execute("UPDATE fiscal_config SET prox_num_nfce = prox_num_nfce + 1 WHERE id = 1")
         else:
             conn.execute("UPDATE fiscal_config SET prox_num_nfe = prox_num_nfe + 1 WHERE id = 1")
+        conn.execute(
+            "UPDATE fiscal_numbering SET prox_numero = ? WHERE ambiente = ? AND modelo = ?",
+            (int(numero) + 1, int(cfg["ambiente"]), str(modelo)),
+        )
 
         return _get_sale_detail_dict(conn, sale_id)
 
@@ -1865,6 +1951,31 @@ def transmit_sale_to_sefaz(
                         f"{service_status.get('xMotivo') or 'sem motivo'}). "
                         "A venda permanece como prévia."),
             )
+        if int(cfg["ambiente"]) == 1:
+            try:
+                prior = consult_nfe_status(
+                    pfx_path=cfg["cert_path"], cert_password_enc=cert_password_enc,
+                    uf=cfg["uf"], modelo=str(sale["modelo"]),
+                    ambiente=1, chave=sale["chave_acesso"],
+                )
+            except Exception as err:
+                raise HTTPException(status_code=503, detail=f"Não foi possível consultar a chave na SEFAZ antes da transmissão: {err}")
+            if prior.get("cStat") == "100":
+                if not prior.get("nProt") or "Signature" not in str(sale["xml_conteudo"]):
+                    raise HTTPException(status_code=409, detail="A chave já está autorizada na SEFAZ, mas o XML assinado local não está disponível. Solicite a recuperação antes de reenviar.")
+                conn.execute(
+                    """UPDATE sales SET status = 'AUTORIZADA', protocolo = ?, authorization_at = ?
+                       WHERE id = ?""",
+                    (prior["nProt"], prior.get("dhRecbto") or datetime.now().astimezone().isoformat(timespec="seconds"), sale_id),
+                )
+                return {
+                    "authorized": True, "cStat": "100", "xMotivo": "Documento já autorizado pela SEFAZ; registro local recuperado.",
+                    "nProt": prior["nProt"], "dhRecbto": prior.get("dhRecbto") or "",
+                    "endpoint": prior.get("endpoint") or "", "http_status": 200,
+                    "sale": _get_sale_detail_dict(conn, sale_id),
+                }
+            if prior.get("cStat") != "217":
+                raise HTTPException(status_code=409, detail=f"Consulta prévia da chave na SEFAZ retornou cStat {prior.get('cStat') or '-'}: {prior.get('xMotivo') or 'situação não confirmada'}. Transmissão interrompida.")
         items = [
             dict(r)
             for r in conn.execute("SELECT * FROM sale_items WHERE sale_id = ? ORDER BY n_item", (sale_id,)).fetchall()
@@ -1897,6 +2008,13 @@ def transmit_sale_to_sefaz(
 
         try:
             signed_xml = sign_nfe_xml(fresh_xml, cfg["cert_path"], cert_password_enc, chave)
+            # Persist the exact signed attempt before the network call. If the
+            # response is lost, a retry can recover the SEFAZ authorization.
+            conn.execute(
+                "UPDATE sales SET chave_acesso = ?, qrcode_url = ?, xml_conteudo = ? WHERE id = ?",
+                (chave, qr_url, signed_xml, sale_id),
+            )
+            conn.commit()
             sefaz_res = transmit_nfe_sefaz(
                 signed_xml=signed_xml,
                 pfx_path=cfg["cert_path"],

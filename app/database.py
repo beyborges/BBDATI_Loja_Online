@@ -91,6 +91,7 @@ CREATE TABLE IF NOT EXISTS fiscal_config (
     ambiente INTEGER NOT NULL DEFAULT 2, -- 1=Produção, 2=Homologação/Previsão
     serie_nfce INTEGER NOT NULL DEFAULT 1,
     prox_num_nfce INTEGER NOT NULL DEFAULT 1,
+    production_numbering_confirmed INTEGER NOT NULL DEFAULT 0,
     serie_nfe INTEGER NOT NULL DEFAULT 1,
     prox_num_nfe INTEGER NOT NULL DEFAULT 1,
     csc_id TEXT NOT NULL DEFAULT '000001',
@@ -103,6 +104,20 @@ CREATE TABLE IF NOT EXISTS fiscal_config (
     aliq_ibs_mun_padrao REAL NOT NULL DEFAULT 0.00,
     aliq_cbs_padrao REAL NOT NULL DEFAULT 0.90,
     updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS fiscal_numbering (
+    ambiente INTEGER NOT NULL CHECK (ambiente IN (1, 2)),
+    modelo TEXT NOT NULL CHECK (modelo IN ('55', '65')),
+    serie INTEGER NOT NULL,
+    prox_numero INTEGER NOT NULL CHECK (prox_numero >= 1),
+    PRIMARY KEY (ambiente, modelo)
+);
+
+CREATE TABLE IF NOT EXISTS fiscal_environment_csc (
+    ambiente INTEGER PRIMARY KEY CHECK (ambiente IN (1, 2)),
+    csc_id TEXT NOT NULL DEFAULT '',
+    csc_token TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS products (
@@ -297,7 +312,53 @@ def init_db() -> None:
     """Create all tables if they do not exist and apply safe column migrations."""
     with db_session() as conn:
         conn.executescript(SCHEMA_SQL)
+        cfg_row = conn.execute("SELECT ambiente, serie_nfce, prox_num_nfce, serie_nfe, prox_num_nfe, csc_id, csc_token FROM fiscal_config WHERE id = 1").fetchone()
+        if cfg_row:
+            conn.execute(
+                "INSERT OR IGNORE INTO fiscal_environment_csc (ambiente, csc_id, csc_token) VALUES (?, ?, ?)",
+                (int(cfg_row["ambiente"]), cfg_row["csc_id"], cfg_row["csc_token"]),
+            )
+            conn.execute(
+                "INSERT OR IGNORE INTO fiscal_environment_csc (ambiente) VALUES (?)",
+                (2 if int(cfg_row["ambiente"]) == 1 else 1,),
+            )
+            for ambiente in (1, 2):
+                for modelo, serie_field, next_field in (
+                    ("65", "serie_nfce", "prox_num_nfce"),
+                    ("55", "serie_nfe", "prox_num_nfe"),
+                ):
+                    if conn.execute(
+                        "SELECT 1 FROM fiscal_numbering WHERE ambiente = ? AND modelo = ?",
+                        (ambiente, modelo),
+                    ).fetchone():
+                        continue
+                    serie = int(cfg_row[serie_field])
+                    max_sale = conn.execute(
+                        "SELECT MAX(numero) AS max_num FROM sales WHERE ambiente = ? AND modelo = ? AND serie = ?",
+                        (ambiente, modelo, serie),
+                    ).fetchone()["max_num"]
+                    next_number = max(1, (max_sale or 0) + 1)
+                    if ambiente == int(cfg_row["ambiente"]):
+                        # The configured number may reflect fiscal documents issued
+                        # outside this installation; never silently decrease it.
+                        next_number = max(next_number, int(cfg_row[next_field]))
+                    conn.execute(
+                        "INSERT INTO fiscal_numbering (ambiente, modelo, serie, prox_numero) VALUES (?, ?, ?, ?)",
+                        (ambiente, modelo, serie, next_number),
+                    )
+            current = {
+                row["modelo"]: row for row in conn.execute(
+                    "SELECT * FROM fiscal_numbering WHERE ambiente = ?", (int(cfg_row["ambiente"]),)
+                ).fetchall()
+            }
+            conn.execute(
+                "UPDATE fiscal_config SET serie_nfce = ?, prox_num_nfce = ?, serie_nfe = ?, prox_num_nfe = ? WHERE id = 1",
+                (current["65"]["serie"], current["65"]["prox_numero"],
+                 current["55"]["serie"], current["55"]["prox_numero"]),
+            )
         cols = {row["name"] for row in conn.execute("PRAGMA table_info(fiscal_config)").fetchall()}
+        if "production_numbering_confirmed" not in cols:
+            conn.execute("ALTER TABLE fiscal_config ADD COLUMN production_numbering_confirmed INTEGER NOT NULL DEFAULT 0")
         if "fiscal_fields_config" not in cols:
             conn.execute("ALTER TABLE fiscal_config ADD COLUMN fiscal_fields_config TEXT DEFAULT ''")
         for col_name, default in (

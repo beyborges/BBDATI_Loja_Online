@@ -587,3 +587,31 @@ def seed_database() -> None:
                             s["created_at"],
                         ),
                     )
+
+        # New tenants receive separate sequences even when seeded after init_db.
+        cfg = conn.execute("SELECT * FROM fiscal_config WHERE id = 1").fetchone()
+        conn.execute(
+            "INSERT OR IGNORE INTO fiscal_environment_csc (ambiente, csc_id, csc_token) VALUES (?, ?, ?)",
+            (int(cfg["ambiente"]), cfg["csc_id"], cfg["csc_token"]),
+        )
+        conn.execute(
+            "INSERT OR IGNORE INTO fiscal_environment_csc (ambiente) VALUES (?)",
+            (2 if int(cfg["ambiente"]) == 1 else 1,),
+        )
+        for ambiente in (1, 2):
+            for modelo, serie_field, next_field in (
+                ("65", "serie_nfce", "prox_num_nfce"),
+                ("55", "serie_nfe", "prox_num_nfe"),
+            ):
+                serie = int(cfg[serie_field])
+                max_sale = conn.execute(
+                    "SELECT MAX(numero) AS max_num FROM sales WHERE ambiente = ? AND modelo = ? AND serie = ?",
+                    (ambiente, modelo, serie),
+                ).fetchone()["max_num"]
+                next_number = max(1, (max_sale or 0) + 1)
+                if ambiente == int(cfg["ambiente"]):
+                    next_number = max(next_number, int(cfg[next_field]))
+                conn.execute(
+                    "INSERT OR IGNORE INTO fiscal_numbering (ambiente, modelo, serie, prox_numero) VALUES (?, ?, ?, ?)",
+                    (ambiente, modelo, serie, next_number),
+                )

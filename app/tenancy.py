@@ -75,3 +75,6 @@ def initialize_tenant(company: str, password: str) -> None:
                    VALUES (1, ?, ?, '', '', '', '', '', '', '', '', 2)""",
                 (company, company),
             )
+    # The fiscal config is inserted after the first schema creation. Initialize
+    # both environment sequences and CSC slots before the new store is used.
+    init_db()

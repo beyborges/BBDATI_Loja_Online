@@ -289,7 +289,7 @@ export async function renderSettings(container) {
               <label>Ambiente SEFAZ</label>
               <select id="c-amb">
                 <option value="2" ${cfg.ambiente === 2 ? "selected" : ""}>2 - Homologação / Previsão Fiscal</option>
-                <option value="1" ${cfg.ambiente === 1 ? "selected" : ""}>1 - Produção (emissão bloqueada)</option>
+                <option value="1" ${cfg.ambiente === 1 ? "selected" : ""}>1 - Produção</option>
               </select>
             </div>
             <div class="form-group">
@@ -308,13 +308,18 @@ export async function renderSettings(container) {
             </div>
           </div>
 
+          <div class="form-group" style="margin-top:10px;">
+            <label><input id="c-prod-confirm" type="checkbox" ${cfg.production_numbering_confirmed ? "checked" : ""} /> Confirmei a série e o próximo número da NFC-e em produção com a sequência fiscal da empresa</label>
+            <div class="form-hint">Os números de homologação são independentes. A emissão em produção só será liberada após esta confirmação, com certificado A1 e CSC válidos.</div>
+          </div>
+
           ${window.__MODAFISCAL_DEMO__ ? "" : `<div class="grid-2">
             <div class="form-group">
-              <label>ID Token CSC (NFC-e QR Code)</label>
+              <label>ID numérico do CSC (NFC-e QR Code)</label>
               <input id="c-cscid" class="mono" type="text" value="${escapeHtml(cfg.csc_id)}" />
             </div>
             <div class="form-group">
-              <label>Código CSC (Segurança do Contribuinte)</label>
+              <label>Código CSC do ambiente selecionado (Segurança do Contribuinte)</label>
               <input id="c-csctok" class="mono" type="text" value="${escapeHtml(cfg.csc_token)}" />
             </div>
           </div>`}
@@ -353,6 +358,12 @@ export async function renderSettings(container) {
       </form>
     `;
 
+    for (const selector of ["#c-amb", "#c-snfce", "#c-nnfce"]) {
+      container.querySelector(selector)?.addEventListener("change", () => {
+        const confirmation = container.querySelector("#c-prod-confirm");
+        if (confirmation) confirmation.checked = false;
+      });
+    }
     container.querySelector("#cfg-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       try {
@@ -376,6 +387,7 @@ export async function renderSettings(container) {
             ambiente: Number(container.querySelector("#c-amb").value),
             serie_nfce: Number(container.querySelector("#c-snfce").value),
             prox_num_nfce: Number(container.querySelector("#c-nnfce").value),
+            production_numbering_confirmed: container.querySelector("#c-prod-confirm").checked,
             serie_nfe: Number(container.querySelector("#c-snfe").value),
             prox_num_nfe: Number(container.querySelector("#c-nnfe").value),
             csc_id: container.querySelector("#c-cscid")?.value.trim() ?? cfg.csc_id,
@@ -389,7 +401,8 @@ export async function renderSettings(container) {
             aliq_cbs_padrao: Number(container.querySelector("#c-cbs")?.value ?? cfg.aliq_cbs_padrao),
           }),
         });
-        showToast("Configurações fiscais atualizadas!", "success");
+        draw();
+        showToast("Configurações fiscais atualizadas! Confira a série e o próximo número do ambiente selecionado.", "success");
       } catch (err) {
         showToast(err.message, "error");
       }

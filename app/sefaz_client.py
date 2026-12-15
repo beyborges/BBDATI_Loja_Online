@@ -555,7 +555,7 @@ def consult_nfe_status(
 </consSitNFe></nfeDadosMsg></soap12:Body></soap12:Envelope>""")
     result = _post_event_soap(url, soap, pfx_path, cert_password_enc)
     body = result.get("body") or ""
-    parsed = {"cStat": "", "xMotivo": "", "cancel_protocol": "", "raw_response": body, "endpoint": url}
+    parsed = {"cStat": "", "xMotivo": "", "nProt": "", "dhRecbto": "", "cancel_protocol": "", "raw_response": body, "endpoint": url}
     try:
         root = ET.fromstring(body)
         parent = next((e for e in root.iter() if e.tag.split("}")[-1] == "retConsSitNFe"), None)
@@ -566,6 +566,14 @@ def consult_nfe_status(
             return parsed
         parsed["cStat"] = fields.get("cStat", "")
         parsed["xMotivo"] = fields.get("xMotivo", "")
+        for protocol in parent.iter():
+            if protocol.tag.split("}")[-1] != "infProt":
+                continue
+            protocol_fields = {e.tag.split("}")[-1]: (e.text or "").strip() for e in protocol}
+            if protocol_fields.get("chNFe") == chave:
+                parsed["nProt"] = protocol_fields.get("nProt", "")
+                parsed["dhRecbto"] = protocol_fields.get("dhRecbto", "")
+                break
         for event in parent.iter():
             if event.tag.split("}")[-1] != "infEvento":
                 continue
