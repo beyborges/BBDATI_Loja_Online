@@ -105,7 +105,8 @@ export async function renderSales(container) {
                           ${s.status === "PREVISAO_EMITIDA" ? `<button class="btn btn-outline btn-sm sale-cancel" data-id="${s.id}" style="color:var(--danger);">Cancelar prévia</button>` : ""}
                           ${s.modelo === "65" && s.status.startsWith("AUTORIZADA") && s.cancel_allowed ? `<button class="btn btn-outline btn-sm sale-cancel" data-id="${s.id}" style="color:var(--danger);">Cancelar na SEFAZ</button>` : ""}
                           ${s.cancel_event_status === "PENDENTE" ? `<button class="btn btn-outline btn-sm sale-check-cancel" data-id="${s.id}">Verificar na SEFAZ</button>` : ""}
-                          ${s.modelo === "65" && s.status.startsWith("AUTORIZADA") && !s.cancel_allowed && s.cancel_event_status !== "PENDENTE" ? '<span class="form-hint">Prazo normal encerrado</span>' : ""}
+                          ${s.modelo === "65" && s.status === "AUTORIZADA_HOMOLOG" && !s.cancel_allowed && s.cancel_event_status !== "PENDENTE" ? '<span class="form-hint">Prazo de 30 minutos encerrado (homologação)</span>' : ""}
+                          ${s.modelo === "65" && s.status === "AUTORIZADA" && !s.cancel_allowed && s.cancel_event_status !== "PENDENTE" ? '<a class="btn btn-outline btn-sm" href="https://portal.fazenda.sp.gov.br/servicos/nfce/Paginas/Guia-Cancel-Extemp-NFCe.aspx" target="_blank" rel="noopener noreferrer">Cancelamento fora do prazo — SEFAZ-SP</a>' : ""}
                         </div>
                       </td>
                     </tr>`
