@@ -62,14 +62,16 @@ let currentRoute = "dashboard";
 
 const appEl = document.getElementById("app");
 const mobileNav = window.matchMedia("(max-width: 768px)");
-let installPromptEvent = null;
+let installPromptEvent = window.__modafiscalInstallPrompt || null;
 
 window.addEventListener("beforeinstallprompt", (event) => {
   event.preventDefault();
   installPromptEvent = event;
+  window.__modafiscalInstallPrompt = event;
 });
 window.addEventListener("appinstalled", () => {
   installPromptEvent = null;
+  window.__modafiscalInstallPrompt = null;
   showToast(`AppCelular instalado. Abra ${storeName} pelo novo ícone.`, "success");
 });
 
@@ -142,6 +144,7 @@ async function installApp() {
   if (installPromptEvent) {
     const promptEvent = installPromptEvent;
     installPromptEvent = null;
+    window.__modafiscalInstallPrompt = null;
     try {
       await promptEvent.prompt();
       const choice = await promptEvent.userChoice;
@@ -155,13 +158,9 @@ async function installApp() {
 
 if ("serviceWorker" in navigator && !window.__MODAFISCAL_DEMO__) {
   const registerSw = () => {
-    navigator.serviceWorker.register(new URL("../../sw.js", import.meta.url).href).catch(() => {});
+    navigator.serviceWorker.register(new URL("../../sw.js?v=20261215pwa3", import.meta.url).href).catch(() => {});
   };
-  if (document.readyState === "complete") {
-    registerSw();
-  } else {
-    window.addEventListener("load", registerSw);
-  }
+  registerSw();
 }
 
 function setMenuOpen(open) {

@@ -84,7 +84,7 @@
       message.textContent = "Ícone instalado. Abra a loja pela tela inicial do celular.";
     });
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register(appPath + "sw.js", { scope: appPath }).catch(() => {});
+      navigator.serviceWorker.register(appPath + "sw.js?v=20261215pwa3", { scope: appPath }).catch(() => {});
     }
     document.getElementById("install").addEventListener("click", async () => {
       if (window.matchMedia("(display-mode: standalone)").matches || navigator.standalone) {

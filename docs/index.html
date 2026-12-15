@@ -9,6 +9,13 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <link rel="apple-touch-icon" href="static/icons/icon-180.png" />
   <title>ModaFiscal ERP — Venda de Roupas &amp; Cupons Fiscais SEFAZ</title>
+  <script>
+    window.__modafiscalInstallPrompt = null;
+    window.addEventListener("beforeinstallprompt", (event) => {
+      event.preventDefault();
+      window.__modafiscalInstallPrompt = event;
+    });
+  </script>
   <link rel="stylesheet" href="static/css/styles.css?v=20261212padroes3" />
 </head>
 <body>
@@ -17,6 +24,6 @@
   <div id="modal-root"></div>
   <div id="toast-root" class="toast-container"></div>
   <script>window.__MODAFISCAL_DEMO__ = true;</script>
-  <script type="module" src="static/js/app.js?v=20261215pwa2"></script>
+  <script type="module" src="static/js/app.js?v=20261215pwa3"></script>
 </body>
 </html>
